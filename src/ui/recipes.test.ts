@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ParsedFile } from "../core/parse";
-import { cookTime, mailtoUrl, plainText, recipeEmail, recipeLayout } from "./recipes";
+import { cookTime, plainText, recipeEmail, recipeLayout } from "./recipes";
 
 describe("recipe layout", () => {
   it("splits a recipe note into intro, ingredient groups, steps and notes", () => {
@@ -107,10 +107,5 @@ describe("recipe email", () => {
 
   it("leaves out what a recipe doesn't have", () => {
     expect(recipeEmail(file("## Ingredients\n- salt")).body).toBe("Pumpkin pie\n\nINGREDIENTS\n- salt\n");
-  });
-
-  it("drafts a mailto link with CRLF line breaks", () => {
-    expect(mailtoUrl("Recipe: Pie & tart", "a\nb")).toBe("mailto:?subject=Recipe%3A%20Pie%20%26%20tart&body=a%0D%0Ab");
-    expect(mailtoUrl("Pie")).toBe("mailto:?subject=Pie");
   });
 });

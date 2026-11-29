@@ -9,6 +9,8 @@ import { EmptyState } from "../EmptyState";
 import { useHold } from "../HoldContext";
 import { openOpts, useNav } from "../nav";
 import { RecipePhoto } from "../RecipePhoto";
+import { booksEmail } from "../share";
+import { ShareButton } from "../ShareButton";
 import { Stars } from "../Stars";
 
 type Tab = "all" | BookStatus;
@@ -262,6 +264,17 @@ export function BooksView({ initial }: { initial?: string }) {
                 <option value="rating">Rating</option>
               </select>
             </label>
+            {matching.length > 0 && (
+              <ShareButton
+                small
+                title="Send the books shown here (this shelf, tab and filter) by email, or copy the list"
+                getText={() => {
+                  const shown = tab === "all" ? sorted : of(tab);
+                  const name = [shelf ?? "My books", tab !== "all" && STATUS_LABEL[tab]].filter(Boolean).join(": ");
+                  return shown.length ? booksEmail(name, shown, (f) => hold.bookStatus(f), (f) => hold.rating(f)) : undefined;
+                }}
+              />
+            )}
           </div>
         </>
       )}

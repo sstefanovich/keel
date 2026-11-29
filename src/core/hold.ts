@@ -2,6 +2,7 @@ import { CLAUDE_GUIDE, PREVIOUS_GUIDES } from "./claudeGuide";
 import { STATUS_REPORT_SKILL, TIMECARD_SKILL } from "./claudeSkills";
 import { ISODate, addDays, hhmm, toISO, today as todayISO } from "./dates";
 import { HoldFs } from "./fs";
+import { recipeIngredientLines } from "./recipeLayout";
 import {
   ChartItem,
   FileKind,
@@ -700,19 +701,12 @@ export class Hold {
     return this.renameCollection("recipe", from, to);
   }
 
-  /** The bullet lines under a recipe's "## Ingredients" heading. */
+  /**
+   * The lines under a recipe's "## Ingredients" heading: bullets, numbers or one per paragraph,
+   * "### For the crust" groups included. The same reading as the recipe view's.
+   */
   recipeIngredients(f: ParsedFile): string[] {
-    const out: string[] = [];
-    let inside = false;
-    for (const line of f.content.split(/\r?\n/)) {
-      if (/^#{1,6}\s/.test(line)) {
-        inside = /^#{1,6}\s+ingredients\b/i.test(line);
-        continue;
-      }
-      const m = inside && line.match(/^\s*[-*+]\s+(?:\[[ xX]\]\s+)?(.+)$/);
-      if (m && m[1].trim()) out.push(m[1].trim());
-    }
-    return out;
+    return recipeIngredientLines(f.body);
   }
 
   /** Log meetings under a project: optionally add their hours, and list each title as a done item. */

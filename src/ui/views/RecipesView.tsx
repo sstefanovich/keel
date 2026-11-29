@@ -10,6 +10,8 @@ import { EmptyState } from "../EmptyState";
 import { useHold } from "../HoldContext";
 import { openOpts, useNav } from "../nav";
 import { RecipePhoto } from "../RecipePhoto";
+import { recipesEmail } from "../share";
+import { ShareButton } from "../ShareButton";
 import { Stars } from "../Stars";
 
 function host(url: unknown): string | undefined {
@@ -269,6 +271,9 @@ export function RecipesView({ initial }: { initial?: string }) {
             >
               <ShoppingCart size={13} aria-hidden="true" /> Shop all
             </button>
+            {inCol.length > 0 && (
+              <ShareButton small getText={() => recipesEmail(col, inCol)} title={`Send every recipe in ${col} by email, or copy them`} />
+            )}
             {inCol.length > 0 && (
               <button className="ghost small icon-text" onClick={() => renameCollection(col)}>
                 <Pencil size={13} aria-hidden="true" /> Rename
