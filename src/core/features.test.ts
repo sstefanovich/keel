@@ -376,6 +376,16 @@ describe("work and personal spaces", () => {
     expect(hold.get(path)!.content).toMatch(/## Notes\n- 2026-11-26: made for Thanksgiving\n- 2026-11-27: less clove\n$/);
     expect(hold.recipeIngredients(hold.get(path)!)).toEqual(["flour"]);
   });
+
+  it("recipe ingredients can be one per paragraph or in ### groups, as the recipe view reads them", async () => {
+    const hold = await makeHold();
+    const path = await hold.createRecipe({ title: "Potatoes" });
+    const f = hold.get(path)!;
+    const paras = { ...f, body: "# Potatoes\n## Ingredients\nKosher salt\n\n1/2 teaspoon baking soda\n\n## Method\nBoil." };
+    expect(hold.recipeIngredients(paras)).toEqual(["Kosher salt", "1/2 teaspoon baking soda"]);
+    const groups = { ...f, body: "## Ingredients\n### Crust\n- flour\n### Filling\n- pumpkin\n## Method\n1. Bake" };
+    expect(hold.recipeIngredients(groups)).toEqual(["flour", "pumpkin"]);
+  });
 });
 
 describe("books", () => {

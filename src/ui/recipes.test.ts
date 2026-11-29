@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ParsedFile } from "../core/parse";
-import { cookTime, mailtoUrl, plainText, recipeEmail, recipeLayout } from "./recipes";
+import { cookTime, mailtoUrl, plainText, recipeEmail, recipeLayout, webmailUrl } from "./recipes";
 
 describe("recipe layout", () => {
   it("splits a recipe note into intro, ingredient groups, steps and notes", () => {
@@ -112,5 +112,10 @@ describe("recipe email", () => {
   it("drafts a mailto link with CRLF line breaks", () => {
     expect(mailtoUrl("Recipe: Pie & tart", "a\nb")).toBe("mailto:?subject=Recipe%3A%20Pie%20%26%20tart&body=a%0D%0Ab");
     expect(mailtoUrl("Pie")).toBe("mailto:?subject=Pie");
+  });
+
+  it("drafts Gmail and Outlook.com compose links", () => {
+    expect(webmailUrl("gmail", "Pie & tart", "a\nb")).toBe("https://mail.google.com/mail/?view=cm&fs=1&su=Pie%20%26%20tart&body=a%0Ab");
+    expect(webmailUrl("outlook", "Pie")).toBe("https://outlook.live.com/mail/0/deeplink/compose?subject=Pie");
   });
 });

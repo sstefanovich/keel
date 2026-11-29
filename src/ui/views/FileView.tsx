@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { MouseEvent, useEffect, useRef, useState } from "react";
 import { addDays, formatLong, today } from "../../core/dates";
 import { copyText, isTauri, openUrl } from "../../lib/platform";
-import { useContextMenu } from "../ContextMenu";
+import { SEP, useContextMenu } from "../ContextMenu";
 import { fileMenu } from "../SidebarSections";
 import { spaceOf } from "../../core/parse";
-import { MAILTO_MAX, factorLabel, mailtoUrl, recipeEmail, shopForRecipe } from "../recipes";
+import { MAILTO_MAX, WEBMAIL_MAX, Webmail, factorLabel, mailtoUrl, recipeEmail, shopForRecipe, webmailUrl } from "../recipes";
 import { Stars } from "../Stars";
 import { HistoryPanel } from "../HistoryPanel";
 import { OPEN_HISTORY_EVENT } from "../commands";
@@ -15,7 +15,7 @@ import { Outline } from "../Outline";
 import { Glance } from "../Glance";
 import { useHold } from "../HoldContext";
 import { Editor, SaveStatus, flushEditors } from "../editor/Editor";
-import { Check, ExternalLink, FileX, History, MoreHorizontal, Share2, ShoppingCart } from "lucide-react";
+import { Check, Copy, ExternalLink, FileX, Globe, History, Mail, MoreHorizontal, Share2, ShoppingCart } from "lucide-react";
 import { EmptyState } from "../EmptyState";
 import { useNav } from "../nav";
 import { ChartView } from "./ChartView";
@@ -62,26 +62,47 @@ export function FileView({ path, line }: { path: string; line?: number }) {
       reportError(e);
     }
   };
-  // Share: draft an email in the default mail app. A long recipe would overflow a mailto: link, so
-  // then it goes on the clipboard to paste in (and it's always there in case the mail app drops it).
-  const shareRecipe = async () => {
+  // Share: pick how. Every choice puts the recipe on the clipboard; a recipe too long for the
+  // compose link opens an empty draft to paste it into.
+  const shareRecipe = async (how: "app" | Webmail | "copy") => {
     try {
       await flushEditors();
       const f = hold.get(path);
       if (!f) return;
       const { subject, body } = recipeEmail(f);
       await copyText(body);
-      const full = mailtoUrl(subject, body);
-      if (full.length <= MAILTO_MAX) {
+      if (how === "copy") {
+        toast("Recipe copied to the clipboard");
+        return;
+      }
+      const link = (b?: string) => (how === "app" ? mailtoUrl(subject, b) : webmailUrl(how, subject, b));
+      const full = link(body);
+      if (full.length <= (how === "app" ? MAILTO_MAX : WEBMAIL_MAX)) {
         await openUrl(full);
         toast("Email drafted (the recipe's on your clipboard too)");
       } else {
-        await openUrl(mailtoUrl(subject));
+        await openUrl(link());
         toast("Email drafted: the recipe's on your clipboard, paste it in");
       }
     } catch (e) {
       reportError(e);
     }
+  };
+  const shareClosedAt = useRef(0);
+  const openShareMenu = (e: MouseEvent<HTMLButtonElement>) => {
+    if (performance.now() - shareClosedAt.current < 300) return; // a second click closes it
+    const r = e.currentTarget.getBoundingClientRect();
+    openMenu(
+      { clientX: r.left, clientY: r.bottom + 4, preventDefault: () => {} },
+      [
+        { label: "Email app", icon: Mail, hint: "Your default mail app", onSelect: () => void shareRecipe("app") },
+        { label: "Gmail", icon: Globe, hint: "In the browser", onSelect: () => void shareRecipe("gmail") },
+        { label: "Outlook.com", icon: Globe, hint: "In the browser", onSelect: () => void shareRecipe("outlook") },
+        SEP,
+        { label: "Copy recipe text", icon: Copy, hint: "Paste it into a message or chat", onSelect: () => void shareRecipe("copy") },
+      ],
+      () => (shareClosedAt.current = performance.now()),
+    );
   };
 
   // Alt+←/→ steps between days in a log
@@ -198,7 +219,7 @@ export function FileView({ path, line }: { path: string; line?: number }) {
                 Source
               </button>
             )}
-            <button className="ghost icon-text" onClick={() => void shareRecipe()} title="Draft an email with this recipe written out">
+            <button className="ghost icon-text" onClick={openShareMenu} aria-haspopup="menu" title="Send this recipe by email, or copy it">
               <Share2 size={14} aria-hidden="true" />
               Share
             </button>
