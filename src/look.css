@@ -882,6 +882,13 @@ button.link:hover:not(:disabled) {
 .recipe-photo.opens:hover {
   opacity: 0.9;
 }
+/* no photo: a tinted stand-in with a chef's hat, the same size as a photo */
+.recipe-photo.none {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), color-mix(in srgb, var(--accent) 28%, var(--surface)));
+  color: var(--accent);
+}
 .recipe-collections {
   display: flex;
   flex-wrap: wrap;
