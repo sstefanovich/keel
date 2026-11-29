@@ -1,10 +1,12 @@
-import { MouseEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addDays, formatLong, today } from "../../core/dates";
-import { copyText, isTauri, openUrl } from "../../lib/platform";
-import { SEP, useContextMenu } from "../ContextMenu";
+import { isTauri, openUrl } from "../../lib/platform";
+import { useContextMenu } from "../ContextMenu";
 import { fileMenu } from "../SidebarSections";
 import { spaceOf } from "../../core/parse";
-import { MAILTO_MAX, WEBMAIL_MAX, Webmail, factorLabel, mailtoUrl, recipeEmail, shopForRecipe, webmailUrl } from "../recipes";
+import { factorLabel, shopForRecipe } from "../recipes";
+import { fileShareText } from "../share";
+import { ShareButton } from "../ShareButton";
 import { Stars } from "../Stars";
 import { HistoryPanel } from "../HistoryPanel";
 import { OPEN_HISTORY_EVENT } from "../commands";
@@ -15,7 +17,7 @@ import { Outline } from "../Outline";
 import { Glance } from "../Glance";
 import { useHold } from "../HoldContext";
 import { Editor, SaveStatus, flushEditors } from "../editor/Editor";
-import { Check, Copy, ExternalLink, FileX, Globe, History, Mail, MoreHorizontal, Share2, ShoppingCart } from "lucide-react";
+import { Check, ExternalLink, FileX, History, MoreHorizontal, ShoppingCart } from "lucide-react";
 import { EmptyState } from "../EmptyState";
 import { useNav } from "../nav";
 import { ChartView } from "./ChartView";
@@ -62,47 +64,16 @@ export function FileView({ path, line }: { path: string; line?: number }) {
       reportError(e);
     }
   };
-  // Share: pick how. Every choice puts the recipe on the clipboard; a recipe too long for the
-  // compose link opens an empty draft to paste it into.
-  const shareRecipe = async (how: "app" | Webmail | "copy") => {
-    try {
-      await flushEditors();
-      const f = hold.get(path);
-      if (!f) return;
-      const { subject, body } = recipeEmail(f);
-      await copyText(body);
-      if (how === "copy") {
-        toast("Recipe copied to the clipboard");
-        return;
-      }
-      const link = (b?: string) => (how === "app" ? mailtoUrl(subject, b) : webmailUrl(how, subject, b));
-      const full = link(body);
-      if (full.length <= (how === "app" ? MAILTO_MAX : WEBMAIL_MAX)) {
-        await openUrl(full);
-        toast("Email drafted (the recipe's on your clipboard too)");
-      } else {
-        await openUrl(link());
-        toast("Email drafted: the recipe's on your clipboard, paste it in");
-      }
-    } catch (e) {
-      reportError(e);
-    }
+  // Share: the file written out for an email (saved edits first, so it sends what's on screen)
+  const shareText = async () => {
+    await flushEditors();
+    const f = hold.get(path);
+    return f && fileShareText(f, f.kind === "book" && hold.bookStatus(f) === "read" ? hold.rating(f) : 0);
   };
-  const shareClosedAt = useRef(0);
-  const openShareMenu = (e: MouseEvent<HTMLButtonElement>) => {
-    if (performance.now() - shareClosedAt.current < 300) return; // a second click closes it
-    const r = e.currentTarget.getBoundingClientRect();
-    openMenu(
-      { clientX: r.left, clientY: r.bottom + 4, preventDefault: () => {} },
-      [
-        { label: "Email app", icon: Mail, hint: "Your default mail app", onSelect: () => void shareRecipe("app") },
-        { label: "Gmail", icon: Globe, hint: "In the browser", onSelect: () => void shareRecipe("gmail") },
-        { label: "Outlook.com", icon: Globe, hint: "In the browser", onSelect: () => void shareRecipe("outlook") },
-        SEP,
-        { label: "Copy recipe text", icon: Copy, hint: "Paste it into a message or chat", onSelect: () => void shareRecipe("copy") },
-      ],
-      () => (shareClosedAt.current = performance.now()),
-    );
+  const SHARE_TITLE: Partial<Record<string, string>> = {
+    recipe: "Send this recipe by email, or copy it",
+    list: "Send what's still on this list, or copy it",
+    book: "Recommend this book by email, or copy the details",
   };
 
   // Alt+←/→ steps between days in a log
@@ -219,12 +190,9 @@ export function FileView({ path, line }: { path: string; line?: number }) {
                 Source
               </button>
             )}
-            <button className="ghost icon-text" onClick={openShareMenu} aria-haspopup="menu" title="Send this recipe by email, or copy it">
-              <Share2 size={14} aria-hidden="true" />
-              Share
-            </button>
           </>
         )}
+        {fileShareText(file) && <ShareButton getText={shareText} title={SHARE_TITLE[file.kind] ?? "Send this note by email, or copy it"} />}
         {(mode === "edit" || !viewMode) && <Outline content={file.content} onJump={(l) => nav.openFile(path, l)} />}
         {isTauri && (
           <button className="ghost icon-text" onClick={() => setHistory(true)} title="Earlier versions of this file">

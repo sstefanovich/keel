@@ -116,26 +116,3 @@ export function recipeEmail(f: ParsedFile): { subject: string; body: string } {
   if (source) out.push(`Original recipe: ${source}`);
   return { subject: `Recipe: ${f.title}`, body: out.join("\n").trim() + "\n" };
 }
-
-/** Past this length some mail apps cut a mailto: link short, so the recipe goes on the clipboard instead. */
-export const MAILTO_MAX = 2000;
-/** Webmail compose links take more, but browsers and servers still balk at very long URLs. */
-export const WEBMAIL_MAX = 7000;
-
-/** A mailto: link that drafts the email; `undefined` body leaves it empty. */
-export function mailtoUrl(subject: string, body?: string): string {
-  const q = [`subject=${encodeURIComponent(subject)}`];
-  if (body != null) q.push(`body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`);
-  return `mailto:?${q.join("&")}`;
-}
-
-export type Webmail = "gmail" | "outlook";
-
-/** A compose link for Gmail or Outlook.com in the browser; `undefined` body leaves it empty. */
-export function webmailUrl(service: Webmail, subject: string, body?: string): string {
-  const enc = encodeURIComponent;
-  if (service === "gmail") {
-    return `https://mail.google.com/mail/?view=cm&fs=1&su=${enc(subject)}${body != null ? `&body=${enc(body)}` : ""}`;
-  }
-  return `https://outlook.live.com/mail/0/deeplink/compose?subject=${enc(subject)}${body != null ? `&body=${enc(body)}` : ""}`;
-}

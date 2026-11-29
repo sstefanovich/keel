@@ -5,6 +5,8 @@ import { ParsedFile, Task } from "../../core/parse";
 import { EmptyState } from "../EmptyState";
 import { useHold } from "../HoldContext";
 import { openOpts, useNav } from "../nav";
+import { listEmail } from "../share";
+import { ShareButton } from "../ShareButton";
 
 /** One list as a card: tick items off, add more, clear the ticked ones. */
 function ListCard({ file }: { file: ParsedFile }) {
@@ -43,6 +45,7 @@ function ListCard({ file }: { file: ParsedFile }) {
           {file.title}
         </button>
         <span className="count">{open.length}</span>
+        <ShareButton small label="" getText={() => listEmail(hold.get(file.path) ?? file)} title="Send what's still on this list, or copy it" />
         {done.length > 0 && (
           <button className="ghost small icon-text" onClick={clear} title="Remove the ticked items">
             <Eraser size={13} aria-hidden="true" /> Clear {done.length}
