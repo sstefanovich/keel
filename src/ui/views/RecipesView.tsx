@@ -359,7 +359,23 @@ export function RecipesView({ initial }: { initial?: string }) {
                   </h3>
                 )}
                 <article className={`recipe-card${partial ? " partial" : ""}`}>
-                  <RecipePhoto src={recipeImage(f)} title={`Open ${f.title}`} onOpen={(e) => nav.openFile(f.path, undefined, openOpts(e))} />
+                  <RecipePhoto
+                    src={recipeImage(f)}
+                    title={`Open ${f.title}`}
+                    onOpen={(e) => nav.openFile(f.path, undefined, openOpts(e))}
+                    fallback={
+                      // no photo (or it won't load): a stand-in, so every card keeps the same shape
+                      <div
+                        className="recipe-photo none opens"
+                        title={`Open ${f.title}`}
+                        aria-hidden="true"
+                        onClick={(e) => nav.openFile(f.path, undefined, openOpts(e))}
+                        onAuxClick={(e) => e.button === 1 && nav.openFile(f.path, undefined, openOpts(e))}
+                      >
+                        <ChefHat size={40} strokeWidth={1.25} />
+                      </div>
+                    }
+                  />
                   <button className="recipe-title" onClick={(e) => nav.openFile(f.path, undefined, openOpts(e))}>
                     {f.title}
                   </button>
