@@ -138,16 +138,29 @@ export async function confirmDialog(message: string, okLabel = "OK"): Promise<bo
   return ask(message, { title: "Keel", kind: "warning", okLabel, cancelLabel: "Cancel" });
 }
 
+const EXPORT_TYPES: Record<string, { name: string; mime: string }> = {
+  csv: { name: "CSV", mime: "text/csv" },
+  json: { name: "JSON", mime: "application/json" },
+  md: { name: "Markdown", mime: "text/markdown" },
+  txt: { name: "Text", mime: "text/plain" },
+};
+
+/** Save text to a file the user picks; the file type comes from `defaultName`'s extension. */
 export async function exportText(defaultName: string, content: string): Promise<boolean> {
+  const ext = /\.([a-z0-9]+)$/i.exec(defaultName)?.[1].toLowerCase() ?? "txt";
+  const type = EXPORT_TYPES[ext] ?? EXPORT_TYPES.txt;
   if (!isTauri) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([content], { type: type.mime }));
     a.download = defaultName;
     a.click();
     return true;
   }
   const { save } = await import("@tauri-apps/plugin-dialog");
-  const path = await save({ defaultPath: defaultName, filters: [{ name: "CSV", extensions: ["csv"] }] });
+  const path = await save({
+    defaultPath: defaultName,
+    filters: [{ name: type.name, extensions: [ext] }, ...(ext === "txt" ? [] : [{ name: "Text", extensions: ["txt"] }])],
+  });
   if (!path) return false;
   await invoke("save_export", { path, content });
   return true;
