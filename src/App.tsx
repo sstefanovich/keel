@@ -469,6 +469,27 @@ function Shell() {
   // global hotkey / tray → capture
   useEffect(() => onQuickCapture((wasHidden) => startCapture(wasHidden)), [startCapture]);
 
+  // A file dropped where nothing takes it mustn't open in the window (the webview would show the
+  // file instead of Keel). Editors (notes, the scratchpad) handle their own drops first.
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      const editable = (e.target as Element | null)?.closest?.(".cm-editor");
+      if (e.dataTransfer) e.dataTransfer.dropEffect = editable ? "copy" : "none";
+    };
+    const drop = (e: DragEvent) => {
+      if (hasFiles(e) && !e.defaultPrevented) e.preventDefault();
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   // in-app shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

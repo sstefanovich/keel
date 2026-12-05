@@ -3,13 +3,24 @@ import {
   appendLine,
   base64Decode,
   base64Encode,
+  changeCase,
   cleanTabName,
-  findMatches,
+  closedTabPath,
+  compareLines,
+  convertTime,
+  csvToMarkdown,
   formatJson,
-  replaceAll,
-  replacementFor,
+  jsonEscape,
+  jsonToYaml,
+  jsonUnescape,
+  jwtDecode,
+  INLINE_FOR_CLAUDE,
+  scratchClaudePrompt,
+  parseClosedTabs,
+  parseDelimited,
   urlDecode,
   urlEncode,
+  yamlToJson,
   lineCol,
   linesOf,
   looksLikeJson,
@@ -150,42 +161,6 @@ describe("line tools", () => {
   });
 });
 
-describe("find and replace", () => {
-  const page = "Cat cat catalog\nthe cat.\n";
-
-  it("finds plain text, ignoring case unless asked", () => {
-    expect(findMatches(page, "cat").matches).toHaveLength(4);
-    expect(findMatches(page, "cat", { matchCase: true }).matches).toEqual([[4, 7], [8, 11], [20, 23]]);
-    expect(findMatches(page, "cat.").matches).toEqual([[20, 24]]); // the dot is literal
-    expect(findMatches(page, "").matches).toEqual([]);
-  });
-
-  it("matches whole words", () => {
-    expect(findMatches(page, "cat", { wholeWord: true }).matches).toEqual([[0, 3], [4, 7], [20, 23]]);
-  });
-
-  it("takes regular expressions, line by line, and reports bad ones", () => {
-    expect(findMatches(page, "^\\w+", { regex: true }).matches).toEqual([[0, 3], [16, 19]]);
-    expect(findMatches(page, "x*", { regex: true }).matches).toEqual([]); // empty matches don't count
-    const bad = findMatches(page, "(", { regex: true });
-    expect(bad.matches).toEqual([]);
-    expect(bad.error).toBeTruthy();
-  });
-
-  it("replaces one match, with $1 in regex mode", () => {
-    const text = "id=7, id=12";
-    const [, second] = findMatches(text, "id=(\\d+)", { regex: true }).matches;
-    expect(replacementFor(text, second, "id=(\\d+)", "#$1", { regex: true })).toBe("#12");
-    expect(replacementFor(text, second, "id=12", "$1")).toBe("$1"); // plain mode: no specials
-  });
-
-  it("replaces every match", () => {
-    expect(replaceAll(page, "cat", "dog", { wholeWord: true })).toEqual({ text: "dog dog catalog\nthe dog.\n", count: 3 });
-    expect(replaceAll("a1 b22", "(\\w)(\\d+)", "$2$1", { regex: true })).toEqual({ text: "1a 22b", count: 2 });
-    expect(replaceAll("abc", "z", "y")).toEqual({ text: "abc", count: 0 });
-  });
-});
-
 describe("encoding", () => {
   it("round-trips Base64, including non-ASCII text and URL-safe input", () => {
     expect(base64Encode("héllo ✓")).toBe("aMOpbGxvIOKckw==");
@@ -205,5 +180,118 @@ describe("encoding", () => {
     expect(urlEncode("a b&c=é")).toBe("a%20b%26c%3D%C3%A9");
     expect(urlDecode("a%20b%26c%3D%C3%A9")).toEqual({ ok: true, text: "a b&c=é" });
     expect(urlDecode("100%").ok).toBe(false);
+  });
+});
+
+describe("tab options and closed tabs", () => {
+  it("keeps modes, colours and view options, dropping values it doesn't know", () => {
+    const json = JSON.stringify({
+      main: { symbols: true, mode: "markdown" },
+      tabs: [{ name: "A", mode: "json", color: "blue", lines: true }, { name: "B", mode: "cobol", color: "plaid", mono: "yes" }],
+    });
+    const tabs = parseScratchTabs(json);
+    expect(tabs.map(({ name, path, main, ...o }) => o)).toEqual([{ symbols: true, mode: "markdown" }, { mode: "json", color: "blue", lines: true }, {}]);
+    expect(JSON.parse(serializeScratchTabs(tabs))).toEqual({
+      main: { symbols: true, mode: "markdown" },
+      tabs: [{ name: "A", lines: true, mode: "json", color: "blue" }, { name: "B" }],
+    });
+  });
+
+  it("remembers closed tabs, newest first, only inside its own folder", () => {
+    expect(closedTabPath("work", "A:b", new Date(1000))).toBe("scratch/.closed/A-b.1000.txt");
+    const closed = [
+      { name: "old", path: "scratch/.closed/old.1.txt", at: "2026-01-01T00:00:00Z" },
+      { name: "new", path: "scratch/.closed/new.2.txt", at: "2026-02-01T00:00:00Z" },
+      { name: "evil", path: "notes/Secret.md", at: "2026-03-01T00:00:00Z" },
+      { name: "sneaky", path: "scratch/.closed/../../x.md", at: "2026-03-01T00:00:00Z" },
+    ];
+    const json = serializeScratchTabs(parseScratchTabs(null), closed);
+    expect(parseClosedTabs(json).map((c) => c.name)).toEqual(["new", "old"]);
+    expect(parseClosedTabs(json, "personal")).toEqual([]); // personal keeps its own under personal/scratch/
+    expect(JSON.parse(serializeScratchTabs(parseScratchTabs(null)))).toEqual({ tabs: [] });
+  });
+});
+
+describe("converters", () => {
+  const b64url = (o: object) => base64Encode(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+
+  it("decodes a JWT and says when it expires", () => {
+    const token = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: "42", exp: 1765000000, iat: 1764990000 })}.c2ln`;
+    const r = jwtDecode(`Bearer ${token}`, new Date(1764995000 * 1000));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(JSON.parse(r.text)).toEqual({ header: { alg: "HS256", typ: "JWT" }, payload: { sub: "42", exp: 1765000000, iat: 1764990000 } });
+      expect(r.note).toBe(`Expires ${new Date(1765000000 * 1000).toISOString().replace(".000Z", "Z")} (in 83 minutes) · issued 83 minutes ago · signature not checked`);
+    }
+    expect(jwtDecode(token, new Date(1766000000 * 1000)).ok && (jwtDecode(token, new Date(1766000000 * 1000)) as { note: string }).note).toMatch(/^Expired .*\(12 days ago\)/);
+    expect(jwtDecode("abc.def").ok).toBe(false);
+    expect(jwtDecode("abc.def.ghi").ok).toBe(false);
+  });
+
+  it("turns JSON into YAML and back", () => {
+    expect(jsonToYaml('{"a": 1, "b": [1, 2], /* c */ }')).toEqual({ ok: true, text: "a: 1\nb:\n  - 1\n  - 2" });
+    expect(yamlToJson("a: 1\nb: [x, y]")).toEqual({ ok: true, text: '{\n  "a": 1,\n  "b": [\n    "x",\n    "y"\n  ]\n}' });
+    expect(jsonToYaml("{oops").ok).toBe(false);
+    expect(yamlToJson("a: [1, 2").ok).toBe(false);
+    expect(yamlToJson("").ok).toBe(false);
+  });
+
+  it("converts Unix timestamps and dates", () => {
+    expect(convertTime("1765000000")).toMatchObject({ ok: true, text: new Date(1765000000 * 1000).toISOString().replace(".000Z", "Z") });
+    expect(convertTime("1765000000123")).toMatchObject({ ok: true, text: new Date(1765000000123).toISOString() });
+    expect(convertTime(" 2025-12-06T05:46:40Z ")).toMatchObject({ ok: true, text: "1765000000" });
+    expect(convertTime("2026")).toMatchObject({ ok: true, text: String(Date.UTC(2026, 0, 1) / 1000) });
+    expect(convertTime("soon").ok).toBe(false);
+  });
+
+  it("escapes and unescapes JSON strings", () => {
+    expect(jsonEscape('say "hi"\n\ttab')).toBe('"say \\"hi\\"\\n\\ttab"');
+    expect(jsonUnescape('"say \\"hi\\"\\n"')).toEqual({ ok: true, text: 'say "hi"\n' });
+    expect(jsonUnescape("a\\tb")).toEqual({ ok: true, text: "a\tb" }); // quotes optional
+    expect(jsonUnescape('"oops').ok).toBe(false);
+  });
+
+  it("reads CSV and TSV, quotes included, and makes a markdown table", () => {
+    expect(parseDelimited('x,"say ""hi"", ok"\r\n1,2\n')).toEqual([["x", 'say "hi", ok'], ["1", "2"]]);
+    expect(parseDelimited("a\tb\n1\t2")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(parseDelimited("a;b\n1;2")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(csvToMarkdown('name,qty\n"Smith, J",2\nAna,10|x\n')).toEqual({
+      ok: true,
+      text: "| name     | qty   |\n| -------- | ----- |\n| Smith, J | 2     |\n| Ana      | 10\\|x |",
+      note: "2 rows, 2 columns",
+    });
+    expect(csvToMarkdown("just words").ok).toBe(false);
+  });
+
+  it("changes case, line by line for identifiers", () => {
+    expect(changeCase("user id\n  UserID\nuser-name", "camel")).toBe("userId\n  userId\nuserName");
+    expect(changeCase("XMLHttpRequest", "snake")).toBe("xml_http_request");
+    expect(changeCase("Hello World", "kebab")).toBe("hello-world");
+    expect(changeCase("the quick-brown fox", "title")).toBe("The Quick-Brown Fox");
+    expect(changeCase("MiXeD", "upper")).toBe("MIXED");
+  });
+});
+
+describe("asking Claude", () => {
+  it("names the file and lines, and quotes short text", () => {
+    expect(scratchClaudePrompt("explain", { tab: "Payload", path: "scratch/Payload.txt", text: "x = 1", lines: [3, 4] })).toBe(
+      "Explain lines 3–4 of my scratchpad tab “Payload” (`scratch/Payload.txt` in the Keel folder).\n\n```\nx = 1\n```",
+    );
+    expect(scratchClaudePrompt("check", { tab: "A", path: "scratch/A.txt", text: "y", lines: [2, 2] })).toMatch(/^Check line 2 of .*Don't change the file\./);
+    expect(scratchClaudePrompt("tidy", { tab: "Scratch", path: "scratchpad.txt", text: "z" })).toMatch(/^Tidy up my scratchpad tab “Scratch” .*save the result back/);
+  });
+
+  it("refers to long text by file only, and keeps fences intact", () => {
+    const long = "a".repeat(INLINE_FOR_CLAUDE + 1);
+    expect(scratchClaudePrompt("explain", { tab: "A", path: "scratch/A.txt", text: long })).not.toContain("```");
+    expect(scratchClaudePrompt("custom", { tab: "A", path: "p", text: "see ```code```" })).toContain("see ˋˋˋcodeˋˋˋ");
+  });
+});
+
+describe("compare", () => {
+  it("finds the lines only on each side", () => {
+    expect(compareLines("a\nb\nc", "a\nB\nc\nd")).toEqual({ left: [2], right: [2, 4] });
+    expect(compareLines("same\n", "same\n")).toEqual({ left: [], right: [] });
+    expect(compareLines("a\nb\n", "a\nb")).toEqual({ left: [], right: [] }); // a final newline alone doesn't count
   });
 });
