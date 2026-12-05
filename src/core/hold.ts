@@ -1,6 +1,7 @@
 import { CLAUDE_GUIDE, PREVIOUS_GUIDES } from "./claudeGuide";
-import { STATUS_REPORT_SKILL, TIMECARD_SKILL } from "./claudeSkills";
+import { MEAL_PLAN_SKILL, STATUS_REPORT_SKILL, TIMECARD_SKILL } from "./claudeSkills";
 import { cookedDates, withCooked, withoutCooked } from "./cooked";
+import { linkTargets, MEAL_PLAN_LIST, MEAL_PREFERENCES, MEAL_PREFERENCES_PATH } from "./meals";
 import { ISODate, addDays, hhmm, toISO, today as todayISO } from "./dates";
 import { HoldFs } from "./fs";
 import { recipeIngredientLines } from "./recipeLayout";
@@ -112,6 +113,7 @@ export class Hold {
       // Claude fills these in with the owner on first use, so they're never replaced
       ".claude/skills/timecard/SKILL.md": TIMECARD_SKILL,
       ".claude/skills/status-report/SKILL.md": STATUS_REPORT_SKILL,
+      ".claude/skills/meal-plan/SKILL.md": MEAL_PLAN_SKILL,
       "notes/Welcome to Keel.md": WELCOME_NOTE,
     };
     const listing = await this.fs.list();
@@ -458,12 +460,35 @@ export class Hold {
     return fresh.length;
   }
 
-  /** Tick or untick a list item (no @done stamp: it's a shopping list, not a task log). */
-  async toggleListItem(item: Task): Promise<void> {
+  /**
+   * Tick or untick a list item (no @done stamp: it's a shopping list, not a task log). On the
+   * meal plan, ticking a night marks the recipes it links as made today, and unticking takes
+   * today back off. Returns the titles of the recipes changed.
+   */
+  async toggleListItem(item: Task, today: ISODate = todayISO()): Promise<string[]> {
     await this.editLines(item.file, (lines) => {
       if (lines[item.line] !== item.raw) throw new Error("That list changed; try again.");
       lines[item.line] = setTaskChar(item.raw, item.status === "done" ? "open" : "done");
     });
+    if (item.file !== this.listPath(MEAL_PLAN_LIST)) return [];
+    const recipes = this.linkedRecipes(item.text);
+    for (const r of recipes) {
+      if (item.status === "done") await this.unmarkCooked(r.path, today);
+      else await this.markCooked(r.path, today);
+    }
+    return recipes.map((r) => r.title);
+  }
+
+  /** The recipes a line of text links to with [[Title]]. */
+  linkedRecipes(text: string): ParsedFile[] {
+    const paths = new Set(linkTargets(text).map((t) => this.resolveLink(t, "personal")));
+    return [...paths].map((p) => (p ? this.get(p) : undefined)).filter((f): f is ParsedFile => f?.kind === "recipe");
+  }
+
+  /** The meal preferences note, made from the template when it's missing. */
+  async ensureMealPreferences(): Promise<string> {
+    if (!(await this.fs.exists(MEAL_PREFERENCES_PATH))) await this.save(MEAL_PREFERENCES_PATH, MEAL_PREFERENCES);
+    return MEAL_PREFERENCES_PATH;
   }
 
   /** Remove ticked-off items from a list. Returns how many went. */

@@ -1,13 +1,15 @@
-import { Check, ChefHat, Clock, ExternalLink, FolderPlus, Link2, Pencil, Plus, Search, ShoppingCart, Users } from "lucide-react";
+import { Check, ChefHat, Clock, ExternalLink, FolderPlus, Link2, Pencil, Plus, Search, ShoppingCart, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { DEFAULT_LIST } from "../../core/capture";
 import { agoText } from "../../core/cooked";
 import { today as todayISO } from "../../core/dates";
+import { planWeekStart } from "../../core/meals";
 import { minutesOf, recipeTerms, searchRecipes } from "../../core/recipeSearch";
 import { cookTime, keepRecipeImage, recipeImage, shopForRecipe, shopForRecipes } from "../recipes";
 import { ParsedFile } from "../../core/parse";
 import { openUrl, recipeFromUrl } from "../../lib/platform";
 import { MenuEntry, SEP, useContextMenu } from "../ContextMenu";
+import { useClaude } from "../claudeSetting";
 import { EmptyState } from "../EmptyState";
 import { useHold } from "../HoldContext";
 import { openOpts, useNav } from "../nav";
@@ -52,6 +54,7 @@ const TIMES: [number, string][] = [
 export function RecipesView({ initial }: { initial?: string }) {
   const { hold, dir, bump, reportError, toast } = useHold();
   const nav = useNav();
+  const claude = useClaude().enabled;
   const openMenu = useContextMenu();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -213,6 +216,25 @@ export function RecipesView({ initial }: { initial?: string }) {
     openMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault: () => e.preventDefault() }, entries);
   };
 
+  const openPreferences = async () => {
+    try {
+      const path = await hold.ensureMealPreferences();
+      bump();
+      nav.openFile(path);
+    } catch (e) {
+      reportError(e);
+    }
+  };
+  const planWeek = async () => {
+    try {
+      await hold.ensureMealPreferences();
+      bump();
+      nav.askClaude(`/meal-plan ${planWeekStart(todayISO())}`);
+    } catch (e) {
+      reportError(e);
+    }
+  };
+
   return (
     <div className="page recipes-page">
       <header className="page-head row">
@@ -221,6 +243,14 @@ export function RecipesView({ initial }: { initial?: string }) {
           <p className="muted">Paste a recipe's link: most recipe sites publish the ingredients, method and photo, and Keel fills them in.</p>
         </div>
         <div className="toolbar">
+          <button className="icon-text" onClick={() => void openPreferences()} title="Who you cook for, which nights, how long a weeknight dinner can take, and staples: Claude reads this when it plans">
+            <SlidersHorizontal size={14} aria-hidden="true" /> Meal preferences
+          </button>
+          {claude && (
+            <button className="icon-text" onClick={() => void planWeek()} disabled={!all.length} title="Claude picks next week's dinners from your recipes, writes them to the Meal plan list and adds what you need to Shopping">
+              <Sparkles size={14} aria-hidden="true" /> Plan the week
+            </button>
+          )}
           <button onClick={blank}>
             <Plus size={15} aria-hidden="true" /> Blank recipe
           </button>

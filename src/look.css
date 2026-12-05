@@ -460,6 +460,16 @@ button.link:hover:not(:disabled) {
   color: var(--muted);
   text-decoration: line-through;
 }
+/* [[links]] in an item (recipes on the meal plan) */
+.list-items .list-link {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  text-decoration: inherit;
+}
+.list-items li.done .list-link {
+  color: var(--muted);
+}
 .list-add {
   display: flex;
   gap: 6px;

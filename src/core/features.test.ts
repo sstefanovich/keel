@@ -377,6 +377,33 @@ describe("work and personal spaces", () => {
     expect(hold.recipeIngredients(hold.get(path)!)).toEqual(["flour"]);
   });
 
+  it("ticking a night on the meal plan marks its recipe made today; unticking takes it back", async () => {
+    const hold = await makeHold();
+    const tacos = await hold.createRecipe({ title: "Chicken Tacos" });
+    await hold.addToList("Meal plan", ["Mon 7 Dec: [[Chicken Tacos]]", "Fri 11 Dec: takeaway"]);
+    await hold.addToList("Shopping", ["[[Chicken Tacos]]"]);
+    const items = () => hold.get(hold.listPath("Meal plan"))!.tasks;
+    expect(await hold.toggleListItem(items()[0], "2026-12-07")).toEqual(["Chicken Tacos"]);
+    expect(hold.cookedDates(hold.get(tacos)!)).toEqual(["2026-12-07"]);
+    expect(await hold.toggleListItem(items()[1], "2026-12-11")).toEqual([]);
+    expect(await hold.toggleListItem(items()[0], "2026-12-07")).toEqual(["Chicken Tacos"]);
+    expect(hold.cookedDates(hold.get(tacos)!)).toEqual([]);
+    // other lists don't touch recipes
+    expect(await hold.toggleListItem(hold.get(hold.listPath("Shopping"))!.tasks[0], "2026-12-07")).toEqual([]);
+    expect(hold.cookedDates(hold.get(tacos)!)).toEqual([]);
+  });
+
+  it("meal preferences are made once from the template, and the meal-plan skill is seeded", async () => {
+    const hold = await makeHold();
+    const path = await hold.ensureMealPreferences();
+    expect(path).toBe("personal/notes/Meal preferences.md");
+    expect(hold.get(path)!.content).toContain("Weeknight dinners take at most");
+    await hold.fs.write(path, "# Meal preferences\n\n- Cooking for: 4\n");
+    await hold.ensureMealPreferences();
+    expect(await hold.fs.read(path)).toContain("Cooking for: 4");
+    expect(await hold.fs.read(".claude/skills/meal-plan/SKILL.md")).toContain("name: meal-plan");
+  });
+
   it("a recipe remembers each day it was made, in its frontmatter", async () => {
     const hold = await makeHold();
     const path = await hold.createRecipe({ title: "Tacos", ingredients: ["tortillas"] });
