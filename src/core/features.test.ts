@@ -377,6 +377,22 @@ describe("work and personal spaces", () => {
     expect(hold.recipeIngredients(hold.get(path)!)).toEqual(["flour"]);
   });
 
+  it("a recipe remembers each day it was made, in its frontmatter", async () => {
+    const hold = await makeHold();
+    const path = await hold.createRecipe({ title: "Tacos", ingredients: ["tortillas"] });
+    expect(hold.cookedDates(hold.get(path)!)).toEqual([]);
+    await hold.markCooked(path, "2026-11-20");
+    await hold.markCooked(path, "2026-11-02");
+    await hold.markCooked(path, "2026-11-20");
+    expect(hold.get(path)!.content).toContain("cooked: [2026-11-02, 2026-11-20]");
+    expect(hold.cookedDates(hold.get(path)!)).toEqual(["2026-11-02", "2026-11-20"]);
+    await hold.unmarkCooked(path, "2026-11-02");
+    expect(hold.cookedDates(hold.get(path)!)).toEqual(["2026-11-20"]);
+    await hold.unmarkCooked(path, "2026-11-20");
+    expect(hold.get(path)!.frontmatter.cooked).toBeUndefined();
+    expect(hold.recipeIngredients(hold.get(path)!)).toEqual(["tortillas"]);
+  });
+
   it("recipe ingredients can be one per paragraph or in ### groups, as the recipe view reads them", async () => {
     const hold = await makeHold();
     const path = await hold.createRecipe({ title: "Potatoes" });

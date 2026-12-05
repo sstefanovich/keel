@@ -122,7 +122,8 @@ its ingredients to your shopping list in one click. Keel keeps the photo, lays t
 with ingredients to tick off beside the method, and lets you rate recipes and gather them into collections
 (say "Desserts" or "Thanksgiving 2026", where one recipe can be in several) to plan a meal and remember what you made.
 Halve or double a recipe (the amounts and the shopping list follow), add dated notes, and ask Claude what to
-use instead of an ingredient you're missing. Search recipes by what you have ("chicken, lemon"), with filters
+use instead of an ingredient you're missing. Mark a recipe **Made it today** (or another day) to keep a history of
+when you cooked it, sort by **Not made lately**, and ask Claude to plan meals that leave out what you just had. Search recipes by what you have ("chicken, lemon"), with filters
 for rating and cooking time; recipes and lists are also in the main Search.
 
 **Books** keeps what you're reading, what's next and what you've read. Type a title, author or ISBN and
