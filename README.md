@@ -139,7 +139,9 @@ notes, and put them on shelves ("Book club", "Sci-fi"); a book can sit on severa
 - **Calendars:** subscribe to Outlook or Google calendars by their ICS link to see meetings in a
   month or week view, and start meeting notes from them.
 - **Reminders:** Windows notifications, one-off or recurring (`daily`, `weekdays`, `mon,thu 9am`, `monthly 1`).
-- **Scratchpad:** one plain-text page for jottings, with a button to move a line somewhere permanent.
+- **Scratchpad:** plain-text tabs for jottings, with buttons to move a line somewhere permanent. Format, minify
+  and check JSON (comments and trailing commas fixed on the way), sort and de-duplicate lines, and save a tab
+  as a note or to a file.
 - **File history:** automatic local snapshots (kept in a git repository inside the Hold, nothing is pushed),
   with a diff view and one-click restore.
 - **Claude:** a chat sidebar (Ctrl+\`) that runs [Claude Code](https://claude.com/claude-code) in your
@@ -198,8 +200,9 @@ projects/Portal Rebuild.md     a project: frontmatter client: contoso, status; b
 flags/….md                     Flags (sticky notes): frontmatter color, created, lowered
 reminders.md                   recurring reminders
 templates/{log,meeting,note,client}.md   how new files start; edit them freely
-personal/…                     the personal space: logs, flags, lists/, recipes/, books/, reminders.md, scratchpad.txt
-scratchpad.txt                 the (work) Scratchpad
+personal/…                     the personal space: logs, flags, lists/, recipes/, books/, reminders.md, scratchpad.txt, scratch/
+scratchpad.txt                 the (work) Scratchpad's first tab
+scratch/                       its other tabs (<Name>.txt) and their order (tabs.json)
 ```
 
 A new Hold includes a **Welcome to Keel** note with the full guide, and a `CLAUDE.md` that explains the

@@ -50,3 +50,258 @@ export function noteFromText(text: string): { title: string; body: string } {
   const title = (lines[0] ?? "").replace(/^#+\s*/, "").trim().slice(0, 80) || "Scratch note";
   return { title, body: lines.slice(1).join("\n").trim() };
 }
+
+// ---------- tabs ----------
+
+/** A scratchpad tab. The first is always the original page (scratchpad.txt): quick capture's "Scratch" jots there. */
+export interface ScratchTab {
+  /** Shown on the tab; for extra tabs it's also the file name */
+  name: string;
+  /** Hold path of its text */
+  path: string;
+  main?: boolean;
+  /** Monospace text, and Tab indents */
+  mono?: boolean;
+  /** Long lines scroll sideways instead of wrapping */
+  nowrap?: boolean;
+}
+
+export const MAIN_TAB_NAME = "Scratch";
+
+/** Extra tabs live in a folder beside the page: scratch/ (work) or personal/scratch/. */
+export function scratchDir(space: Space = "work"): string {
+  return space === "personal" ? `${PERSONAL}scratch/` : "scratch/";
+}
+
+/** The tab list, in order (the hold lists only .md files, so the tabs are recorded here). */
+export function scratchManifestPath(space: Space = "work"): string {
+  return `${scratchDir(space)}tabs.json`;
+}
+
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+
+/** A tab name tidied into something usable as a file name on any OS. */
+export function cleanTabName(name: string): string {
+  const s = name
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.\s]+|[.\s]+$/g, "")
+    .slice(0, 60)
+    .trim();
+  return RESERVED.test(s) ? `${s}_` : s;
+}
+
+/** Hold path for an extra tab's text. */
+export function tabPath(space: Space, name: string): string {
+  return `${scratchDir(space)}${cleanTabName(name)}.txt`;
+}
+
+/** `base`, or "base 2", "base 3", … if a tab already has that name (case ignored, as file systems do). */
+export function uniqueTabName(base: string, taken: string[]): string {
+  const clean = cleanTabName(base) || "Tab";
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  if (!used.has(clean.toLowerCase())) return clean;
+  for (let i = 2; ; i++) if (!used.has(`${clean} ${i}`.toLowerCase())) return `${clean} ${i}`;
+}
+
+interface ManifestTab {
+  name: string;
+  mono?: boolean;
+  nowrap?: boolean;
+}
+interface Manifest {
+  main?: Omit<ManifestTab, "name">;
+  tabs?: ManifestTab[];
+}
+
+const opts = (t: { mono?: boolean; nowrap?: boolean }) => ({ ...(t.mono ? { mono: true } : {}), ...(t.nowrap ? { nowrap: true } : {}) });
+
+/** The tabs from tabs.json (missing or broken: just the main page). */
+export function parseScratchTabs(json: string | null, space: Space = "work"): ScratchTab[] {
+  let m: Manifest = {};
+  try {
+    const v = json ? JSON.parse(json) : {};
+    if (v && typeof v === "object" && !Array.isArray(v)) m = v;
+  } catch {
+    // a hand-broken manifest falls back to the main tab; the files themselves are untouched
+  }
+  const tabs: ScratchTab[] = [{ name: MAIN_TAB_NAME, path: scratchPath(space), main: true, ...opts(m.main ?? {}) }];
+  const seen = new Set([MAIN_TAB_NAME.toLowerCase()]);
+  for (const t of Array.isArray(m.tabs) ? m.tabs : []) {
+    const name = typeof t?.name === "string" ? cleanTabName(t.name) : "";
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    tabs.push({ name, path: tabPath(space, name), ...opts(t) });
+  }
+  return tabs;
+}
+
+/** tabs.json for these tabs. */
+export function serializeScratchTabs(tabs: ScratchTab[]): string {
+  const main = tabs.find((t) => t.main);
+  const m: Manifest = { tabs: tabs.filter((t) => !t.main).map((t) => ({ name: t.name, ...opts(t) })) };
+  if (main && (main.mono || main.nowrap)) m.main = opts(main);
+  return `${JSON.stringify(m, null, 2)}\n`;
+}
+
+// ---------- JSON ----------
+
+export type JsonResult = { ok: true; text: string; repaired?: boolean } | { ok: false; error: string; line?: number; col?: number; at?: number };
+
+/** Line and column (1-based) of an offset. */
+export function lineCol(text: string, at: number): { line: number; col: number } {
+  const before = text.slice(0, at);
+  const line = before.split("\n").length;
+  return { line, col: at - before.lastIndexOf("\n") };
+}
+
+/** JSON.parse's complaint, with where it happened when the engine says. */
+function parseError(text: string, e: unknown): JsonResult {
+  const msg = e instanceof Error ? e.message : String(e);
+  const pos = /at position (\d+)/.exec(msg);
+  const error = msg.replace(/\s*(?:in JSON\s*)?at position \d+.*$/s, "").replace(/^JSON\.parse:\s*/, "") || "Not valid JSON";
+  if (pos) {
+    const at = Number(pos[1]);
+    return { ok: false, error, at, ...lineCol(text, at) };
+  }
+  if (/end of (?:JSON )?(?:data|input)/i.test(msg)) return { ok: false, error, at: text.length, ...lineCol(text, text.length) };
+  return { ok: false, error };
+}
+
+/**
+ * Loose JSON made strict: drops // and /* *\/ comments and trailing commas, and turns
+ * 'single-quoted' strings into "double-quoted" ones. Strings are left alone otherwise.
+ */
+export function relaxJson(text: string): string {
+  let out = "";
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      let s = "";
+      while (j < n && text[j] !== c) {
+        if (text[j] === "\\" && j + 1 < n) {
+          // \' isn't a JSON escape; inside a double-quoted result it's just '
+          s += text[j + 1] === "'" ? "'" : text.slice(j, j + 2);
+          j += 2;
+        } else {
+          s += c === "'" && text[j] === '"' ? '\\"' : text[j];
+          j++;
+        }
+      }
+      out += `"${s}"`;
+      i = j + 1;
+    } else if (c === "/" && text[i + 1] === "/") {
+      while (i < n && text[i] !== "\n") i++;
+    } else if (c === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end === -1 ? n : end + 2;
+    } else if (c === ",") {
+      let j = i + 1;
+      // a comma followed (past spaces and comments) by a closing bracket goes
+      for (;;) {
+        while (j < n && /\s/.test(text[j])) j++;
+        if (text[j] === "/" && text[j + 1] === "/") while (j < n && text[j] !== "\n") j++;
+        else if (text[j] === "/" && text[j + 1] === "*") {
+          const end = text.indexOf("*/", j + 2);
+          j = end === -1 ? n : end + 2;
+        } else break;
+      }
+      if (text[j] !== "}" && text[j] !== "]") out += c;
+      i++;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === "object")
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort((a, b) => a.localeCompare(b))
+        .map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]),
+    );
+  return v;
+}
+
+/**
+ * Re-indents JSON (`indent` 0 squeezes it onto one line). Comments, trailing commas and
+ * single quotes are fixed on the way (`repaired`); anything else wrong is reported with its line and column.
+ */
+export function formatJson(text: string, { indent = 2, sort = false }: { indent?: number; sort?: boolean } = {}): JsonResult {
+  const src = text.trim();
+  if (!src) return { ok: false, error: "Nothing to format" };
+  let value: unknown;
+  let repaired = false;
+  try {
+    value = JSON.parse(src);
+  } catch (e) {
+    try {
+      value = JSON.parse(relaxJson(src));
+      repaired = true;
+    } catch {
+      // report the original problem, where the user can see it
+      const r = parseError(src, e);
+      const lead = text.length - text.trimStart().length;
+      return r.ok || r.at === undefined ? r : { ...r, at: r.at + lead, ...lineCol(text, r.at + lead) };
+    }
+  }
+  if (sort) value = sortKeys(value);
+  const out = JSON.stringify(value, null, indent);
+  return repaired ? { ok: true, text: out, repaired } : { ok: true, text: out };
+}
+
+/** True when the page as a whole is a JSON object or array (for the footer's "JSON ✓"). */
+export function looksLikeJson(text: string): "valid" | "invalid" | null {
+  const t = text.trim();
+  if (!/^[[{]/.test(t)) return null;
+  try {
+    JSON.parse(t);
+    return "valid";
+  } catch {
+    return "invalid";
+  }
+}
+
+// ---------- line tools ----------
+
+const splitKeepEnd = (text: string) => {
+  const end = /\n$/.test(text) ? "\n" : "";
+  return { lines: (end ? text.slice(0, -1) : text).split("\n"), end };
+};
+
+/** Lines sorted A→Z (numbers in numeric order, case ignored); `desc` for Z→A. */
+export function sortLines(text: string, desc = false): string {
+  const { lines, end } = splitKeepEnd(text);
+  const cmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
+  lines.sort((a, b) => (desc ? cmp(b, a) : cmp(a, b)));
+  return lines.join("\n") + end;
+}
+
+/** Each line once, first occurrence kept (blank lines are kept). */
+export function uniqueLines(text: string): string {
+  const { lines, end } = splitKeepEnd(text);
+  const seen = new Set<string>();
+  return (
+    lines
+      .filter((l) => {
+        if (!l.trim()) return true;
+        if (seen.has(l)) return false;
+        seen.add(l);
+        return true;
+      })
+      .join("\n") + end
+  );
+}
+
+/** Trailing spaces gone and runs of blank lines squeezed to one. */
+export function tidyLines(text: string): string {
+  return text.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n");
+}

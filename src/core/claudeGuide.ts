@@ -24,6 +24,7 @@ won't show up anywhere. Prefer small, targeted edits over rewriting whole files.
 | \`flags/…md\` | Sticky notes ("Flags"); frontmatter \`color\`, \`created\`, and \`lowered: <date>\` once done |
 | \`reminders.md\` | Recurring reminders |
 | \`scratchpad.txt\` | Plain-text scratchpad for transient jottings (no markdown); moved items are removed from it |
+| \`scratch/<Name>.txt\` | More scratchpad tabs, plain text like \`scratchpad.txt\`. A tab shows only once it's listed in \`scratch/tabs.json\` (\`{"tabs": [{"name": "<Name>"}]}\`, in tab order) |
 | \`templates/\` | Templates for new files: don't change unless asked |
 | \`personal/\` | The owner's personal space (see "Personal space" below): its own logs, notes, flags, lists and recipes |
 
@@ -102,6 +103,7 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 | \`personal/flags/…md\` | Personal flags (same format as \`flags/\`) |
 | \`personal/reminders.md\` | Personal recurring reminders (same format as \`reminders.md\`) |
 | \`personal/scratchpad.txt\` | The personal scratchpad (same as \`scratchpad.txt\`, which is work's) |
+| \`personal/scratch/<Name>.txt\` | The personal scratchpad's other tabs, listed in \`personal/scratch/tabs.json\` |
 | \`personal/lists/<Name>.md\` | Checklists: \`# Name\` then \`- [ ] item\` lines (\`Shopping.md\` is the shopping list). Ticked items are \`- [x] item\` with no \`@done\` |
 | \`personal/recipes/<Title>.md\` | Recipes: frontmatter \`title\`, \`source\` (link), \`servings\`, \`time\`, \`image\` (hold path or link, also shown as \`![](…)\` under the title), \`rating\` (1–5), \`collections\` (a list such as \`[Desserts, Thanksgiving 2026]\`); sections \`## Ingredients\` (bullets), \`## Method\` (numbered), \`## Notes\` (dated lines: \`- YYYY-MM-DD: …\`) |
 | \`personal/books/<Title>.md\` | Books: frontmatter \`title\`, \`author\`, \`year\`, \`pages\`, \`isbn\`, \`cover\` (hold path or link, also \`![](…)\` under the title), \`link\`, \`status\` (\`to-read\` / \`reading\` / \`read\`), \`started\` and \`finished\` (dates), \`rating\` (1–5), \`copy\` (\`bought\` / \`library\` / \`borrowed\` / \`gift\`), \`collections\` (shelves, a list), \`added\`; a \`## Notes\` section (dated lines) |
@@ -112,11 +114,14 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 - **"I finished / started / want to read X"** → its \`personal/books/\` file: set \`status\` and \`finished\` / \`started\` (today), or make one in the same format.
 `;
 
+/** The guide before the scratchpad had tabs. */
+const BEFORE_SCRATCH_TABS = CLAUDE_GUIDE.replace(/\| `scratch\/<Name>\.txt` \|.*\n/, "").replace(/\| `personal\/scratch\/<Name>\.txt` \|.*\n/, "");
+
 /** The guide before the personal space existed (everything up to that section). */
-const BEFORE_PERSONAL = CLAUDE_GUIDE.replace(/\| `personal\/` \|.*\n/, "").replace(/\n## Personal space\n[\s\S]*$/, "");
+const BEFORE_PERSONAL = BEFORE_SCRATCH_TABS.replace(/\| `personal\/` \|.*\n/, "").replace(/\n## Personal space\n[\s\S]*$/, "");
 
 /** The guide before books. */
-const BEFORE_BOOKS = CLAUDE_GUIDE.replace(/\| `personal\/books\/<Title>\.md` \|.*\n/, "").replace(/- \*\*"I finished \/ started \/ want to read X"\*\*.*\n/, "");
+const BEFORE_BOOKS = BEFORE_SCRATCH_TABS.replace(/\| `personal\/books\/<Title>\.md` \|.*\n/, "").replace(/- \*\*"I finished \/ started \/ want to read X"\*\*.*\n/, "");
 
 /** The guide before personal reminders and the personal scratchpad had their own files. */
 const BEFORE_PERSONAL_REMINDERS = BEFORE_BOOKS.replace(/\| `personal\/reminders\.md` \|.*\n/, "")
@@ -125,6 +130,8 @@ const BEFORE_PERSONAL_REMINDERS = BEFORE_BOOKS.replace(/\| `personal\/reminders\
 
 /** Earlier versions of the guide: a CLAUDE.md still exactly like one of these is replaced with the current one. */
 export const PREVIOUS_GUIDES: string[] = [
+  // before scratchpad tabs
+  BEFORE_SCRATCH_TABS,
   // before books
   BEFORE_BOOKS,
   // before personal reminders and the personal scratchpad had their own files
