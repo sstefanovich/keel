@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Capture, CaptureKind } from "./core/capture";
+import { hostOf, INBOX } from "./core/waypoints";
 import { buildCommands } from "./ui/commands";
 import { useWeekStart } from "./ui/weekStart";
 import { useDayTarget } from "./ui/dayTarget";
@@ -7,11 +8,12 @@ import { getSpace, useSpace } from "./ui/space";
 import { ListsView } from "./ui/views/ListsView";
 import { RecipesView } from "./ui/views/RecipesView";
 import { BooksView } from "./ui/views/BooksView";
+import { WaypointsView } from "./ui/views/WaypointsView";
 import { formatShort, today } from "./core/dates";
 import { Hold } from "./core/hold";
 import { basename } from "./core/parse";
 import { slugify } from "./core/templates";
-import { hideWindow, isCaptureWindow, loadSettings, onQuickCapture, onRemoteCapture, openFs, saveSettings, showMainWindow } from "./lib/platform";
+import { fetchLinkTitle, hideWindow, isCaptureWindow, loadSettings, onQuickCapture, onRemoteCapture, openFs, saveSettings, showMainWindow } from "./lib/platform";
 import { flushEditors } from "./ui/editor/Editor";
 import { CaptureWindow } from "./ui/CaptureWindow";
 import { appendToScratch } from "./ui/scratchStore";
@@ -219,6 +221,15 @@ function Shell() {
       } else if (c.kind === "note") {
         const path = await hold.appendToNote(c.note!, c.line, space);
         message = `Added to ${hold.get(path)?.title ?? c.note}`;
+      } else if (c.kind === "waypoint") {
+        const w = c.waypoint!;
+        const kept = hold.findWaypoint(space, w.url);
+        if (kept) message = `Already in Waypoints (${kept.collection})`;
+        else {
+          const title = (await fetchLinkTitle(w.url)) ?? hostOf(w.url);
+          await hold.addWaypoint(space, INBOX, { ...w, title });
+          message = `Added to Waypoints${space !== getSpace() ? ` · ${space}` : ""}`;
+        }
       } else if (c.kind === "scratch") {
         await appendToScratch(hold, c.line, space);
         message = `Added to the ${space === getSpace() ? "" : `${space} `}scratchpad`;
@@ -559,6 +570,7 @@ function Shell() {
             {view.kind === "lists" && <ListsView />}
             {view.kind === "recipes" && <RecipesView initial={view.q} />}
             {view.kind === "books" && <BooksView initial={view.q} />}
+            {view.kind === "waypoints" && <WaypointsView key={`${view.q ?? ""}|${view.tag ?? ""}`} initial={view.q} initialTag={view.tag} />}
           </div>
           {claude && termMounted && <ClaudePanel open={termOpen} onClose={() => setTermOpen(false)} />}
         </main>

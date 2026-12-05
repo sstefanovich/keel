@@ -1,11 +1,12 @@
 import { ISODate, addDays, hhmm, isISODate, parseTime, toISO, weekdayOf } from "./dates";
 import { DURATION_SRC, Space } from "./parse";
+import { parseWaypointInput } from "./waypoints";
 
 /** The list "+ milk" goes to when it doesn't name one */
 export const DEFAULT_LIST = "Shopping";
 
 /** What a capture becomes; also the chips shown under the input, in Tab order. */
-export const CAPTURE_KINDS = ["log", "task", "work", "waiting", "reminder", "flag", "list", "note", "scratch", "ask"] as const;
+export const CAPTURE_KINDS = ["log", "task", "work", "waiting", "reminder", "flag", "list", "note", "scratch", "waypoint", "ask"] as const;
 export type CaptureKind = (typeof CAPTURE_KINDS)[number];
 
 export interface Capture {
@@ -22,6 +23,8 @@ export interface Capture {
   work?: { key: string; hours?: number; item?: string };
   /** Note to append to ("> Note name: text") */
   note?: string;
+  /** A link for Waypoints ("bm https://… #tag a note") */
+  waypoint?: { url: string; tags: string[]; mentions: string[]; note: string };
   /** Question for Claude ("? …") */
   ask?: string;
   /** Items for a list ("+ milk, eggs" → Shopping; "+Hardware: screws") */
@@ -39,6 +42,7 @@ const FLAG_START = /^(?:flag:?|!)\s+/i;
 const WAIT_START = /^wait(?:ing)?(?:\s+on)?\s+/i;
 const REMIND_START = /^remind\s+me\s+/i;
 const SCRATCH_START = /^(?:scratch|sp):\s*/i;
+const WAYPOINT_START = /^(?:bm|bookmark|wp):?\s+/i;
 const NOTE_TARGET = /^>\s*([^:]+?)\s*:\s*(.*)$/;
 const TIME_IN_TEXT = /(?:^|\s)(?:at\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})(?=\s|$)/i;
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -129,6 +133,10 @@ const BUILD: Record<CaptureKind, (body: string, c: Ctx) => Built> = {
     const text = b.replace(SCRATCH_START, "").trim();
     return text ? { heading: "", line: text } : { heading: "", line: "", error: "Type something to jot on the scratchpad" };
   },
+  waypoint: (b) => {
+    const w = parseWaypointInput(b.replace(WAYPOINT_START, ""));
+    return w ? { heading: "", line: w.url, waypoint: w } : { heading: "", line: "", error: "Paste a link, e.g. bm https://… #tag a note" };
+  },
   ask: (b) => {
     const q = b.replace(/^\?\s*/, "").trim();
     return q ? { heading: "", line: q, ask: q } : { heading: "", line: "", error: "Type a question for Claude" };
@@ -141,6 +149,7 @@ function detect(body: string, c: Ctx): CaptureKind {
   if (body.startsWith(">")) return "note";
   if (body.startsWith("+")) return "list";
   if (SCRATCH_START.test(body)) return "scratch";
+  if (WAYPOINT_START.test(body)) return "waypoint";
   if (FLAG_START.test(body)) return "flag";
   const w = body.replace(/^work(?:ed)?:?\s+/i, "");
   const dur = w.match(DURATION);
@@ -177,7 +186,7 @@ export function parseCapture(input: string, now: Date = new Date(), focus?: stri
   const body =
     kind === "scratch" ? text : kind === "task" && REMIND_START.test(rest) ? rest.replace(REMIND_START, "").replace(/^to\s+/i, "") : rest;
   const built = BUILD[kind](body, ctx);
-  const keepsDate = kind !== "flag" && kind !== "note" && kind !== "ask" && kind !== "scratch" && kind !== "list";
+  const keepsDate = kind !== "flag" && kind !== "note" && kind !== "ask" && kind !== "scratch" && kind !== "list" && kind !== "waypoint";
   return { ...built, kind, auto, date: keepsDate ? date : undefined, space };
 }
 

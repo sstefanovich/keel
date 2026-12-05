@@ -3,6 +3,8 @@ import { azureContext, azurePortalUrl } from "../../core/azure";
 import { formatShort } from "../../core/dates";
 import { ChartItem, basename, headingsOf } from "../../core/parse";
 import { slugify } from "../../core/templates";
+import { hostOf } from "../../core/waypoints";
+import { openUrl } from "../../lib/platform";
 import { ChartRow } from "../ChartRow";
 import { SnippetBlock } from "../Snippet";
 import { useHold } from "../HoldContext";
@@ -65,6 +67,9 @@ export function ChartView({ path }: { path: string }) {
   // projects inherit the client's tenant/subscription for portal links
   const parentChart = parent?.path ? hold.get(parent.path)?.chart ?? [] : [];
   const portalUrl = (i: ChartItem) => azurePortalUrl(i, azureContext(file.chart, i.line, parentChart));
+  // links tied to this project (or, on a client's Chart, to the client or any of its projects)
+  const linkKeys = file.kind === "project" ? [projectKey] : [key, ...projects.map((p) => slugify(basename(p.path)))];
+  const links = hold.waypointsFor(linkKeys);
   const snippets = file.snippets.filter((s) => !q || `${s.title ?? ""} ${s.code} ${s.section}`.toLowerCase().includes(q));
 
   return (
@@ -150,6 +155,31 @@ export function ChartView({ path }: { path: string }) {
               {showAllNotes ? "Show fewer" : `Show all ${notes.length}`}
             </button>
           )}
+        </section>
+      )}
+
+      {!q && links.length > 0 && (
+        <section className="panel">
+          <div className="row-between">
+            <h2>
+              Waypoints <span className="count">{links.length}</span>
+            </h2>
+            <button className="ghost small" onClick={() => nav.go({ kind: "waypoints", q: `@${linkKeys[0]}` })} title="These links on the Waypoints page">
+              Open in Waypoints
+            </button>
+          </div>
+          <ul className="chart-waypoints">
+            {links.slice(0, 12).map((w) => (
+              <li key={`${w.file}:${w.line}`}>
+                <button className="link" onClick={() => void openUrl(w.url).catch(reportError)} title={w.url}>
+                  {w.title}
+                </button>
+                <span className="muted small">{hostOf(w.url)}</span>
+                {w.note && <span className="muted small">· {w.note}</span>}
+              </li>
+            ))}
+          </ul>
+          {links.length > 12 && <p className="muted small">And {links.length - 12} more in Waypoints.</p>}
         </section>
       )}
 

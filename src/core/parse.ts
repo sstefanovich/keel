@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { ISODate, isISODate } from "./dates";
 import { RemindRule, parseRemind } from "./schedule";
 
-export type FileKind = "log" | "meeting" | "note" | "client" | "project" | "flag" | "reminders" | "template" | "list" | "recipe" | "book";
+export type FileKind = "log" | "meeting" | "note" | "client" | "project" | "flag" | "reminders" | "template" | "list" | "recipe" | "book" | "waypoints";
 
 /** Work (everything at the top of the hold) or personal (everything under personal/). */
 export type Space = "work" | "personal";
@@ -159,6 +159,7 @@ export function kindOf(path: string): FileKind {
     if (p.startsWith("lists/")) return "list";
     if (p.startsWith("recipes/")) return "recipe";
     if (p.startsWith("books/")) return "book";
+    if (p.startsWith("bookmarks/")) return "waypoints";
     if (p === "reminders.md") return "reminders";
     return "note";
   }
@@ -167,6 +168,7 @@ export function kindOf(path: string): FileKind {
   if (path.startsWith("clients/")) return "client";
   if (path.startsWith("projects/")) return "project";
   if (path.startsWith("flags/")) return "flag";
+  if (path.startsWith("bookmarks/")) return "waypoints";
   if (path.startsWith("templates/")) return "template";
   if (path === "reminders.md") return "reminders";
   // guide for Claude Code: treated like a template so its examples aren't read as tasks or notes

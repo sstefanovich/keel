@@ -20,6 +20,7 @@ const TYPES: Record<string, { label: string; kinds?: FileKind[]; space?: Space }
   recipes: { label: "Recipes", kinds: ["recipe"], space: "personal" },
   books: { label: "Books", kinds: ["book"], space: "personal" },
   lists: { label: "Lists", kinds: ["list"], space: "personal" },
+  waypoints: { label: "Waypoints", kinds: ["waypoints"] },
 };
 
 const WHEN: Record<string, { label: string; days?: number }> = {

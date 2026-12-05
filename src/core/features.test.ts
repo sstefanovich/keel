@@ -377,6 +377,42 @@ describe("work and personal spaces", () => {
     expect(hold.recipeIngredients(hold.get(path)!)).toEqual(["flour"]);
   });
 
+  it("waypoints: add, skip a kept address, edit, move, remove, import and find by project", async () => {
+    const hold = await makeHold();
+    expect(await hold.addWaypoint("work", "Azure", { title: "Portal", url: "https://portal.azure.com/", tags: ["azure"], mentions: ["portal-rebuild"], note: "" })).toBe(true);
+    expect(await hold.addWaypoint("work", "Inbox", { title: "Again", url: "https://www.portal.azure.com", tags: [], mentions: [], note: "" })).toBe(false);
+    // the same address may be kept in the other space
+    expect(await hold.addWaypoint("personal", "Inbox", { title: "Portal", url: "https://portal.azure.com", tags: [], mentions: [], note: "" })).toBe(true);
+    expect(hold.get("bookmarks/Azure.md")!.kind).toBe("waypoints");
+    expect(hold.get("personal/bookmarks/Inbox.md")!.kind).toBe("waypoints");
+    let [w] = hold.waypoints("work");
+    expect(w).toMatchObject({ title: "Portal", collection: "Azure", tags: ["azure"], mentions: ["portal-rebuild"] });
+    expect(w.added).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(hold.waypointsFor(["portal-rebuild"]).map((x) => x.title)).toEqual(["Portal"]);
+    expect(hold.waypointsFor(["other"])).toEqual([]);
+    expect(hold.tasks("work").some((t) => t.file.startsWith("bookmarks/"))).toBe(false);
+
+    await hold.updateWaypoint(w, { ...w, title: "Azure portal", note: "prod subscription" });
+    [w] = hold.waypoints("work");
+    expect(w).toMatchObject({ title: "Azure portal", note: "prod subscription" });
+    await hold.updateWaypoint(w, { ...w, tags: ["azure", "ops"] }, "Ops");
+    expect(hold.waypoints("work").map((x) => [x.collection, x.tags.join(",")])).toEqual([["Ops", "azure,ops"]]);
+    expect(hold.waypointTags("work")).toEqual([
+      { tag: "azure", count: 1 },
+      { tag: "ops", count: 1 },
+    ]);
+
+    const n = await hold.importWaypoints("work", {
+      count: 2,
+      duplicates: 0,
+      add: new Map([["Ops", [{ title: "Boards", url: "https://dev.azure.com/b", tags: ["devops"], mentions: [], note: "" }]], ["Inbox", [{ title: "HN", url: "https://news.ycombinator.com", tags: [], mentions: [], note: "" }]]]),
+    });
+    expect(n).toBe(2);
+    expect(hold.waypoints("work").map((x) => `${x.collection}:${x.title}`)).toEqual(["Inbox:HN", "Ops:Azure portal", "Ops:Boards"]);
+    await hold.removeWaypoint(hold.waypoints("work")[0]);
+    expect(hold.waypoints("work")).toHaveLength(2);
+  });
+
   it("ticking a night on the meal plan marks its recipe made today; unticking takes it back", async () => {
     const hold = await makeHold();
     const tacos = await hold.createRecipe({ title: "Chicken Tacos" });

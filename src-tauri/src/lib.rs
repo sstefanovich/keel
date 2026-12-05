@@ -1,4 +1,5 @@
 mod attach;
+mod bookmarks;
 mod books;
 mod calendar;
 mod chat;
@@ -238,6 +239,7 @@ pub fn run() {
             books::book_search,
             attach::link_title,
             attach::recipe_from_url,
+            bookmarks::browser_bookmarks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Keel");

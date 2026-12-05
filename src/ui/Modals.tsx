@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTURE_KINDS, Capture, CaptureKind, parseCapture } from "../core/capture";
+import { INBOX } from "../core/waypoints";
 import { formatShort, today } from "../core/dates";
 import { useClaude } from "./claudeSetting";
 import { useHold } from "./HoldContext";
@@ -24,6 +25,7 @@ const KIND_INFO: Record<CaptureKind, { label: string; hint: string }> = {
   list: { label: "List", hint: "+ milk, eggs  ·  +Hardware: screws" },
   note: { label: "Note", hint: "> Note name: what to add" },
   scratch: { label: "Scratch", hint: "scratch: anything, added to the end of the scratchpad" },
+  waypoint: { label: "Waypoint", hint: "bm https://… #tag @project a note" },
   ask: { label: "Ask", hint: "? what did I do on FLIS this week" },
 };
 
@@ -110,6 +112,7 @@ export function QuickCapture({
     if (c.kind === "flag") return `the ${sp}Flags board`;
     if (c.kind === "scratch") return `the ${sp}scratchpad`;
     if (c.kind === "list") return `${c.list?.name ?? "Shopping"} list`;
+    if (c.kind === "waypoint") return `${sp}Waypoints (${INBOX})`;
     if (c.kind === "note") {
       const path = c.note ? hold.resolveLink(c.note, space) : undefined;
       return path ? `note “${hold.get(path)?.title ?? c.note}”` : `new note “${c.note}”`;

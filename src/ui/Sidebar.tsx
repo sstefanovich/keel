@@ -1,6 +1,7 @@
 import {
   Bell,
   BookOpen,
+  MapPin,
   Briefcase,
   ChefHat,
   Home,
@@ -287,12 +288,14 @@ export function Sidebar({ onResize }: { onResize: (width: number) => void }) {
             {item(ShoppingCart, "Lists", v.kind === "lists", (o) => nav.go({ kind: "lists" }, o), { badge: listCount })}
             {item(ChefHat, "Recipes", v.kind === "recipes", (o) => nav.go({ kind: "recipes" }, o))}
             {item(BookOpen, "Books", v.kind === "books", (o) => nav.go({ kind: "books" }, o), { badge: readingCount, hint: readingCount ? `Reading ${readingCount}` : undefined })}
+            {item(MapPin, "Waypoints", v.kind === "waypoints", (o) => nav.go({ kind: "waypoints" }, o))}
           </>
         ) : (
           <>
             {item(Compass, "Charts", v.kind === "charts", (o) => nav.go({ kind: "charts" }, o))}
             {item(Clock, "Timesheet", v.kind === "timesheet", (o) => nav.go({ kind: "timesheet" }, o))}
             {item(Send, "Dispatch", v.kind === "dispatch", (o) => nav.go({ kind: "dispatch" }, o))}
+            {item(MapPin, "Waypoints", v.kind === "waypoints", (o) => nav.go({ kind: "waypoints" }, o))}
           </>
         )}
       </nav>
