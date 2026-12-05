@@ -1399,6 +1399,37 @@ button.icon-text {
 .scratch-cm .cm-panels button {
   font-size: 13px;
 }
+/* CodeMirror's own buttons and fields are light grey whatever the theme: use ours so dark mode stays readable */
+.scratch-cm .cm-panels .cm-button {
+  background: var(--surface-2);
+  background-image: none;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 9px;
+}
+.scratch-cm .cm-panels .cm-button:hover {
+  background: var(--hover);
+}
+.scratch-cm .cm-panels .cm-button:active {
+  background: var(--accent-soft);
+}
+.scratch-cm .cm-panels .cm-textfield {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.scratch-cm .cm-panels .cm-textfield:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+.scratch-cm .cm-panels label {
+  color: var(--muted);
+}
+.scratch-cm .cm-panel.cm-search [name="close"] {
+  color: var(--muted);
+}
 .scratch-cm .cm-tooltip {
   background: var(--surface);
   border: 1px solid var(--border);
