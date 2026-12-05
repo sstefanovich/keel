@@ -1302,37 +1302,86 @@ button.icon-text {
   font-size: 13px;
   padding: 4px 10px;
 }
-.scratch-area {
+/* the box; inside it the textarea sits over a highlight layer laid out exactly like it */
+.scratch-area-wrap {
+  position: relative;
+  display: flex;
   flex: 1;
   min-height: 200px;
-  width: 100%;
-  resize: none;
-  padding: 18px 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.scratch-area-wrap:focus-within {
+  border-color: var(--border-strong);
+}
+.scratch-area,
+.scratch-marks {
+  margin: 0;
+  padding: 18px 20px;
+  border: none;
   font: inherit;
   font-size: 15px;
   line-height: 1.65;
-  box-shadow: var(--shadow-sm);
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: 4;
+  /* the same width for text whether or not there's a scrollbar, so both wrap alike */
+  scrollbar-gutter: stable;
 }
-.scratch-area:focus {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-sm);
+.scratch-area {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  width: 100%;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  overflow: auto;
 }
-.scratch-foot {
-  padding: 8px 2px 0;
+.scratch-area:focus,
+.scratch-area:focus-visible {
+  outline: none;
+  border: none;
+  box-shadow: none;
 }
-.scratch-area.mono {
+.scratch-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+.scratch-marks mark {
+  color: transparent;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 2px;
+}
+.scratch-marks mark.cur {
+  background: color-mix(in srgb, #f5b400 55%, transparent);
+  box-shadow: 0 0 0 1px #d49b00;
+}
+.scratch-area-wrap.mono .scratch-area,
+.scratch-area-wrap.mono .scratch-marks {
   font-family: var(--mono);
   font-size: 13.5px;
   line-height: 1.55;
   tab-size: 2;
 }
-.scratch-area.nowrap {
+.scratch-area-wrap.nowrap .scratch-area,
+.scratch-area-wrap.nowrap .scratch-marks {
   white-space: pre;
+  overflow-wrap: normal;
+}
+.scratch-area-wrap.nowrap .scratch-area {
   overflow-x: auto;
+}
+.scratch-foot {
+  padding: 8px 2px 0;
 }
 .scratch-json.valid {
   color: var(--accent);
@@ -1415,11 +1464,133 @@ button.icon-text {
   padding: 3px 8px;
   font-size: 13px;
 }
-.scratch-tab-add {
+.scratch-tab-add,
+.scratch-split {
   display: inline-grid;
   place-items: center;
   padding: 4px 6px;
   margin: 0 0 3px 4px;
+}
+.scratch-split.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* open in the other pane of a split */
+.scratch-tab.open {
+  color: var(--text);
+  border-color: var(--border);
+  border-style: dashed dashed none;
+}
+
+/* panes: one, or two side by side */
+.scratch-panes {
+  display: flex;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+.scratch-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.scratch-pane .scratch-actions {
+  margin-bottom: 10px;
+}
+.scratch-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  margin-bottom: 6px;
+  padding-left: 2px;
+  border-left: 3px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.scratch-pane.focused .scratch-pane-head {
+  color: var(--text);
+  border-left-color: var(--accent);
+  padding-left: 8px;
+}
+.scratch-pane-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scratch-panes.split .scratch-pane.focused .scratch-area-wrap {
+  border-color: var(--border-strong);
+}
+/* side by side, the toolbar keeps its icons and drops its words (each button has a tooltip) */
+.scratch-panes.split .btn-label,
+.scratch-panes.split .scratch-hint {
+  display: none;
+}
+.scratch-page button.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.scratch-page button.icon.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* find and replace */
+.scratch-find {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.scratch-find-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.scratch-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.scratch-find-row input {
+  flex: 1 1 180px;
+  min-width: 120px;
+  max-width: 360px;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.scratch-find-row input.invalid {
+  border-color: var(--danger);
+}
+.scratch-find-row > button.ghost:not(.icon) {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.scratch-find-count {
+  min-width: 70px;
+  padding: 0 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.scratch-find-count.error {
+  color: var(--danger);
+  white-space: normal;
 }
 
 /* ---------- calendar & subscribed calendars ---------- */

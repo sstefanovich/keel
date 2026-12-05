@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   appendLine,
+  base64Decode,
+  base64Encode,
   cleanTabName,
+  findMatches,
   formatJson,
+  replaceAll,
+  replacementFor,
+  urlDecode,
+  urlEncode,
   lineCol,
   linesOf,
   looksLikeJson,
@@ -140,5 +147,63 @@ describe("line tools", () => {
 
   it("tidies trailing spaces and blank runs", () => {
     expect(tidyLines("a  \n\n\n\nb\t\n")).toBe("a\n\nb\n");
+  });
+});
+
+describe("find and replace", () => {
+  const page = "Cat cat catalog\nthe cat.\n";
+
+  it("finds plain text, ignoring case unless asked", () => {
+    expect(findMatches(page, "cat").matches).toHaveLength(4);
+    expect(findMatches(page, "cat", { matchCase: true }).matches).toEqual([[4, 7], [8, 11], [20, 23]]);
+    expect(findMatches(page, "cat.").matches).toEqual([[20, 24]]); // the dot is literal
+    expect(findMatches(page, "").matches).toEqual([]);
+  });
+
+  it("matches whole words", () => {
+    expect(findMatches(page, "cat", { wholeWord: true }).matches).toEqual([[0, 3], [4, 7], [20, 23]]);
+  });
+
+  it("takes regular expressions, line by line, and reports bad ones", () => {
+    expect(findMatches(page, "^\\w+", { regex: true }).matches).toEqual([[0, 3], [16, 19]]);
+    expect(findMatches(page, "x*", { regex: true }).matches).toEqual([]); // empty matches don't count
+    const bad = findMatches(page, "(", { regex: true });
+    expect(bad.matches).toEqual([]);
+    expect(bad.error).toBeTruthy();
+  });
+
+  it("replaces one match, with $1 in regex mode", () => {
+    const text = "id=7, id=12";
+    const [, second] = findMatches(text, "id=(\\d+)", { regex: true }).matches;
+    expect(replacementFor(text, second, "id=(\\d+)", "#$1", { regex: true })).toBe("#12");
+    expect(replacementFor(text, second, "id=12", "$1")).toBe("$1"); // plain mode: no specials
+  });
+
+  it("replaces every match", () => {
+    expect(replaceAll(page, "cat", "dog", { wholeWord: true })).toEqual({ text: "dog dog catalog\nthe dog.\n", count: 3 });
+    expect(replaceAll("a1 b22", "(\\w)(\\d+)", "$2$1", { regex: true })).toEqual({ text: "1a 22b", count: 2 });
+    expect(replaceAll("abc", "z", "y")).toEqual({ text: "abc", count: 0 });
+  });
+});
+
+describe("encoding", () => {
+  it("round-trips Base64, including non-ASCII text and URL-safe input", () => {
+    expect(base64Encode("héllo ✓")).toBe("aMOpbGxvIOKckw==");
+    expect(base64Decode("aMOpbGxvIOKckw==")).toEqual({ ok: true, text: "héllo ✓" });
+    expect(base64Decode("aMOpbGxvIOKckw")).toEqual({ ok: true, text: "héllo ✓" }); // no padding
+    expect(base64Decode(base64Encode("a?b>c").replace(/\+/g, "-").replace(/\//g, "_"))).toEqual({ ok: true, text: "a?b>c" });
+    expect(base64Decode(" aGk=\n")).toEqual({ ok: true, text: "hi" });
+  });
+
+  it("says when it isn't Base64 text", () => {
+    expect(base64Decode("not base64!").ok).toBe(false);
+    expect(base64Decode("/w==").ok).toBe(false); // the byte 0xFF isn't UTF-8 text
+    expect(base64Decode("").ok).toBe(false);
+  });
+
+  it("URL-encodes and decodes", () => {
+    expect(urlEncode("a b&c=é")).toBe("a%20b%26c%3D%C3%A9");
+    expect(urlDecode("a%20b%26c%3D%C3%A9")).toEqual({ ok: true, text: "a b&c=é" });
+    expect(urlDecode("100%").ok).toBe(false);
   });
 });

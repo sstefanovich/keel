@@ -305,3 +305,105 @@ export function uniqueLines(text: string): string {
 export function tidyLines(text: string): string {
   return text.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n");
 }
+
+// ---------- find & replace ----------
+
+export interface FindOptions {
+  matchCase?: boolean;
+  wholeWord?: boolean;
+  regex?: boolean;
+}
+
+/** Stop counting past this many matches (a one-letter search in a huge page). */
+export const MAX_MATCHES = 10_000;
+
+/**
+ * The search as a RegExp, or the reason it isn't one: global for finding, or `sticky` (only at
+ * lastIndex, and not global, which would make replace() start from 0) for replacing one match.
+ */
+function searchRegex(query: string, o: FindOptions, sticky = false): RegExp | string {
+  let src = o.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (o.wholeWord) src = `\\b(?:${src})\\b`;
+  try {
+    return new RegExp(src, `${sticky ? "y" : "g"}${o.matchCase ? "" : "i"}m`);
+  } catch (e) {
+    return e instanceof Error ? e.message.replace(/^Invalid regular expression: /, "") : "Not a valid pattern";
+  }
+}
+
+/** Where `query` occurs: [start, end) pairs, empty matches skipped. `error` for a bad pattern. */
+export function findMatches(text: string, query: string, o: FindOptions = {}): { matches: [number, number][]; error?: string } {
+  if (!query) return { matches: [] };
+  const re = searchRegex(query, o);
+  if (typeof re === "string") return { matches: [], error: re };
+  const matches: [number, number][] = [];
+  for (let m = re.exec(text); m && matches.length < MAX_MATCHES; m = re.exec(text)) {
+    if (m[0] === "") {
+      re.lastIndex++;
+      continue;
+    }
+    matches.push([m.index, m.index + m[0].length]);
+  }
+  return { matches };
+}
+
+/** What the match at [start, end) becomes: `$1`, `$&` and so on work in regex mode. */
+export function replacementFor(text: string, [start, end]: [number, number], query: string, replacement: string, o: FindOptions = {}): string {
+  if (!o.regex) return replacement;
+  const re = searchRegex(query, o, true);
+  if (typeof re === "string") return replacement;
+  re.lastIndex = start;
+  const out = text.replace(re, replacement);
+  return out.slice(start, out.length - (text.length - end));
+}
+
+/** Every match replaced. */
+export function replaceAll(text: string, query: string, replacement: string, o: FindOptions = {}): { text: string; count: number } {
+  const { matches } = findMatches(text, query, o);
+  let out = "";
+  let at = 0;
+  for (const m of matches) {
+    out += text.slice(at, m[0]) + replacementFor(text, m, query, replacement, o);
+    at = m[1];
+  }
+  return { text: out + text.slice(at), count: matches.length };
+}
+
+// ---------- encoding ----------
+
+export type Converted = { ok: true; text: string } | { ok: false; error: string };
+
+/** Base64 of the text's UTF-8 bytes. */
+export function base64Encode(text: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/** Text from Base64 (or its URL-safe form, padding optional), which must decode to UTF-8 text. */
+export function base64Decode(text: string): Converted {
+  const s = text.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (!s) return { ok: false, error: "Nothing to decode" };
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s) || s.replace(/=+$/, "").length % 4 === 1) return { ok: false, error: "Not Base64" };
+  try {
+    const bin = atob(s.replace(/=+$/, "").padEnd(Math.ceil(s.replace(/=+$/, "").length / 4) * 4, "="));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { ok: false, error: "That's Base64 for binary data, not text" };
+  }
+}
+
+/** Percent-encoded, as for a value in a URL. */
+export function urlEncode(text: string): string {
+  return encodeURIComponent(text);
+}
+
+/** Percent-encoding undone (`+` stays a plus). */
+export function urlDecode(text: string): Converted {
+  try {
+    return { ok: true, text: decodeURIComponent(text) };
+  } catch {
+    return { ok: false, error: "Has a % that isn't followed by a valid code" };
+  }
+}
