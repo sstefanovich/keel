@@ -105,6 +105,8 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 | \`personal/scratchpad.txt\` | The personal scratchpad (same as \`scratchpad.txt\`, which is work's) |
 | \`personal/scratch/<Name>.txt\` | The personal scratchpad's other tabs, listed in \`personal/scratch/tabs.json\` |
 | \`personal/lists/<Name>.md\` | Checklists: \`# Name\` then \`- [ ] item\` lines (\`Shopping.md\` is the shopping list). Ticked items are \`- [x] item\` with no \`@done\` |
+| \`personal/lists/Meal plan.md\` | The week's dinners: \`- [ ] Mon 7 Dec: [[Recipe title]]\` lines. Ticking a night in Keel marks its recipe made |
+| \`personal/notes/Meal preferences.md\` | Who's eating, allergies and dislikes, which nights to plan, the weeknight time limit, staples |
 | \`personal/recipes/<Title>.md\` | Recipes: frontmatter \`title\`, \`source\` (link), \`servings\`, \`time\`, \`image\` (hold path or link, also shown as \`![](…)\` under the title), \`rating\` (1–5), \`collections\` (a list such as \`[Desserts, Thanksgiving 2026]\`), \`cooked\` (the days it was made, a list of dates such as \`[2026-11-02, 2026-11-20]\`); sections \`## Ingredients\` (bullets), \`## Method\` (numbered), \`## Notes\` (dated lines: \`- YYYY-MM-DD: …\`) |
 | \`personal/books/<Title>.md\` | Books: frontmatter \`title\`, \`author\`, \`year\`, \`pages\`, \`isbn\`, \`cover\` (hold path or link, also \`![](…)\` under the title), \`link\`, \`status\` (\`to-read\` / \`reading\` / \`read\`), \`started\` and \`finished\` (dates), \`rating\` (1–5), \`copy\` (\`bought\` / \`library\` / \`borrowed\` / \`gift\`), \`collections\` (shelves, a list), \`added\`; a \`## Notes\` section (dated lines) |
 
@@ -114,10 +116,16 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 - **"I finished / started / want to read X"** → its \`personal/books/\` file: set \`status\` and \`finished\` / \`started\` (today), or make one in the same format.
 - **"We made X" / "I cooked X tonight"** → its \`personal/recipes/\` file: add today's date (or the day they say) to \`cooked\`, keeping the list in date order.
 - **Suggesting meals or planning the week** → read each recipe's \`cooked\` and \`rating\`: leave out what was made in the last two weeks unless asked for it, and favour well-rated recipes that haven't been made lately.
+- **"Plan the week's dinners" / "plan our meals"** → follow the \`meal-plan\` skill (\`.claude/skills/meal-plan/SKILL.md\`): \`Meal preferences.md\` first, the plan into \`Meal plan.md\`, the ingredients onto the shopping list.
 `;
 
+/** The guide before meal planning. */
+const BEFORE_MEALS = CLAUDE_GUIDE.replace(/\| `personal\/lists\/Meal plan\.md` \|.*\n/, "")
+  .replace(/\| `personal\/notes\/Meal preferences\.md` \|.*\n/, "")
+  .replace(/- \*\*"Plan the week's dinners".*\n/, "");
+
 /** The guide before recipes kept the days they were made. */
-const BEFORE_COOKED = CLAUDE_GUIDE.replace(/, `cooked` \(the days it was made, [^)]*\);/, ";")
+const BEFORE_COOKED = BEFORE_MEALS.replace(/, `cooked` \(the days it was made, [^)]*\);/, ";")
   .replace(/- \*\*"We made X" .*\n/, "")
   .replace(/- \*\*Suggesting meals or planning the week\*\*.*\n/, "");
 
@@ -137,6 +145,8 @@ const BEFORE_PERSONAL_REMINDERS = BEFORE_BOOKS.replace(/\| `personal\/reminders\
 
 /** Earlier versions of the guide: a CLAUDE.md still exactly like one of these is replaced with the current one. */
 export const PREVIOUS_GUIDES: string[] = [
+  // before meal planning
+  BEFORE_MEALS,
   // before recipes kept the days they were made
   BEFORE_COOKED,
   // before scratchpad tabs

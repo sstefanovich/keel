@@ -1,6 +1,7 @@
 import { Eraser, ListPlus, Plus, ShoppingCart } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { DEFAULT_LIST } from "../../core/capture";
+import { linkParts } from "../../core/meals";
 import { ParsedFile, Task } from "../../core/parse";
 import { EmptyState } from "../EmptyState";
 import { useHold } from "../HoldContext";
@@ -25,7 +26,11 @@ function ListCard({ file }: { file: ParsedFile }) {
       reportError(e);
     }
   };
-  const toggle = (t: Task) => run(() => hold.toggleListItem(t));
+  const toggle = (t: Task) =>
+    run(async () => {
+      const recipes = await hold.toggleListItem(t);
+      if (recipes.length) toast(t.status === "done" ? `Took today off ${recipes.join(", ")}` : `Marked ${recipes.join(", ")} as made today`);
+    });
   const add = () => {
     const items = text.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
     if (!items.length) return;
@@ -57,7 +62,26 @@ function ListCard({ file }: { file: ParsedFile }) {
           <li key={t.line} className={t.status === "done" ? "done" : ""}>
             <label>
               <input type="checkbox" checked={t.status === "done"} onChange={() => toggle(t)} />
-              <span>{t.text}</span>
+              <span>
+                {linkParts(t.text).map((p, i) =>
+                  "link" in p ? (
+                    <button
+                      key={i}
+                      className="link list-link"
+                      onClick={(e) => {
+                        // open the linked note (a recipe on the meal plan) without ticking the item
+                        e.preventDefault();
+                        nav.openLink(p.link);
+                      }}
+                      title={`Open ${p.link}`}
+                    >
+                      {p.label}
+                    </button>
+                  ) : (
+                    <Fragment key={i}>{p.text}</Fragment>
+                  ),
+                )}
+              </span>
             </label>
           </li>
         ))}

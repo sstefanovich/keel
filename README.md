@@ -123,7 +123,10 @@ with ingredients to tick off beside the method, and lets you rate recipes and ga
 (say "Desserts" or "Thanksgiving 2026", where one recipe can be in several) to plan a meal and remember what you made.
 Halve or double a recipe (the amounts and the shopping list follow), add dated notes, and ask Claude what to
 use instead of an ingredient you're missing. Mark a recipe **Made it today** (or another day) to keep a history of
-when you cooked it, sort by **Not made lately**, and ask Claude to plan meals that leave out what you just had. Search recipes by what you have ("chicken, lemon"), with filters
+when you cooked it, and sort by **Not made lately**. **Plan the week** asks Claude to pick the week's dinners from
+your recipes. It follows your **Meal preferences** (who's eating, which nights, how long a weeknight dinner can take,
+staples) and leaves out what you just had. It writes the plan to the **Meal plan** list and adds what you need to
+Shopping. Ticking a night off the plan marks that recipe as made. Search recipes by what you have ("chicken, lemon"), with filters
 for rating and cooking time; recipes and lists are also in the main Search.
 
 **Books** keeps what you're reading, what's next and what you've read. Type a title, author or ISBN and

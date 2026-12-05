@@ -35,3 +35,21 @@ describe("cooked history", () => {
     expect(cookedSummary(["2026-09-01", "2026-10-01", "2026-12-05"], today)).toBe("Made 3 times · last made today");
   });
 });
+
+describe("meal planning helpers", () => {
+  it("plans from the coming Monday", async () => {
+    const { planWeekStart } = await import("./meals");
+    expect(planWeekStart("2026-12-07")).toBe("2026-12-07"); // Monday
+    expect(planWeekStart("2026-12-05")).toBe("2026-12-07"); // Saturday
+    expect(planWeekStart("2026-12-06")).toBe("2026-12-07"); // Sunday
+    expect(planWeekStart("2026-12-08")).toBe("2026-12-14"); // Tuesday
+  });
+
+  it("finds links in a list item", async () => {
+    const { linkParts, linkTargets } = await import("./meals");
+    expect(linkTargets("Mon 7 Dec: [[Chicken Tacos]] and [[Rice|rice]]")).toEqual(["Chicken Tacos", "Rice"]);
+    expect(linkParts("Mon: [[Chicken Tacos]]!")).toEqual([{ text: "Mon: " }, { link: "Chicken Tacos", label: "Chicken Tacos" }, { text: "!" }]);
+    expect(linkParts("Fri: [[Pie|dessert]]")).toEqual([{ text: "Fri: " }, { link: "Pie", label: "dessert" }]);
+    expect(linkParts("takeaway")).toEqual([{ text: "takeaway" }]);
+  });
+});

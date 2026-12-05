@@ -1,8 +1,10 @@
 /**
  * Claude Code skills seeded into the Hold (.claude/skills/…), run from the Claude panel by the
- * Timesheet's "Fill timecard" and "Status report" buttons. Each starts as a playbook with blanks
+ * Timesheet's "Fill timecard" and "Status report" buttons and Recipes' "Plan the week". Each starts as a playbook with blanks
  * that Claude fills in with the owner on the first run, so they're seeded once and never replaced.
  */
+
+import { MEAL_PLAN_LIST, MEAL_PREFERENCES_PATH } from "./meals";
 
 /** Where Keel writes the week's hours and work for these skills (dot folders aren't indexed). */
 export const WEEK_BRIEF_PATH = ".keel/claude/week.md";
@@ -122,4 +124,53 @@ TODO: per project or combined; sections (for example Done / Next / Risks and blo
 2. Draft the report in the format above and show it here. Revise it until the owner approves.
 3. If it goes on a website, open it in the browser, fill it in, and stop before sending.
 4. Keep a copy in the Hold if the owner asked for one.
+`;
+
+export const MEAL_PLAN_SKILL = `---
+name: meal-plan
+description: Plan the week's weeknight dinners from the owner's Keel recipes, write them to the Meal plan list and add what's needed to the shopping list. Use when asked to plan meals, dinners or the week's menu.
+argument-hint: "[week start YYYY-MM-DD]"
+---
+
+# Plan the week's dinners
+
+Plan dinners for the week starting $ARGUMENTS (the coming Monday when none is given). Keel runs this from
+Recipes → **Plan the week**.
+
+## Read first
+
+- \`${MEAL_PREFERENCES_PATH}\`: who's eating, allergies and dislikes, which nights to plan and which are
+  nights off, the weeknight time limit, how soon a recipe may repeat, and the staples. If it's missing,
+  start it from Recipes → **Meal preferences** in Keel (or the same headings). If anything there is blank,
+  ask the owner about all of it in one short message, save the answers there, then plan.
+- Every recipe in \`personal/recipes/\`: frontmatter \`time\`, \`servings\`, \`rating\`, \`collections\` and
+  \`cooked\` (the days it was made), and its \`## Ingredients\`.
+- \`personal/lists/${MEAL_PLAN_LIST}.md\` (what's already planned) and \`personal/lists/Shopping.md\`.
+
+## Choosing
+
+- Plan only the nights the preferences name; write nights off into the plan as what they are (takeaway…).
+- A weeknight dinner is within the time limit or in the "Weeknight" collection. When \`time\` is missing,
+  judge from the method, and say which ones you judged.
+- Leave out recipes made within the repeat window (\`cooked\`), and ones already on the plan unticked.
+- Favour well-rated recipes, then ones not made for a long time. Keep untried recipes (no rating, never
+  made) to what the preferences allow.
+- Vary it: not the same main ingredient or cuisine two nights running. Respect allergies and dislikes.
+- Use only the owner's recipes. When there aren't enough, leave the night open and say what kind of
+  recipe would fill it; don't invent recipes.
+
+## Each run
+
+1. Show the plan as a short table (night, recipe, time, rating, last made) with a line on why. Revise it
+   until the owner is happy.
+2. Write \`personal/lists/${MEAL_PLAN_LIST}.md\`: keep its \`# ${MEAL_PLAN_LIST}\` heading, remove ticked lines from
+   earlier weeks, and add a line per night, such as \`- [ ] Mon 7 Dec: [[Chicken Tacos]]\` (the recipe's
+   title exactly, so the link works) or \`- [ ] Fri 11 Dec: takeaway\`.
+3. Shopping: gather the planned recipes' ingredients, scaled from each recipe's \`servings\` to the
+   household, merge duplicates (adding amounts when the units match), and leave out the staples. Show
+   the list, then append it to \`personal/lists/Shopping.md\` as \`- [ ] item\` lines, skipping anything
+   already there unticked.
+4. Don't mark anything as made: Keel does that when the owner ticks a night off the meal plan.
+
+When the owner states a new preference, add it to the preferences note, not to this file.
 `;
