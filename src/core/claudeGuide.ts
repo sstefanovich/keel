@@ -22,11 +22,12 @@ won't show up anywhere. Prefer small, targeted edits over rewriting whole files.
 | \`clients/<key>.md\` | One per client; file name is the client key (e.g. \`clients/hogan-lovells.md\`); frontmatter \`name\` |
 | \`projects/<Name>.md\` | One per project; frontmatter \`client: <client-key>\` and \`status: active / paused / done\` |
 | \`flags/…md\` | Sticky notes ("Flags"); frontmatter \`color\`, \`created\`, and \`lowered: <date>\` once done |
+| \`bookmarks/<Collection>.md\` | Waypoints (bookmarks), a collection per file: \`# Collection\`, then one link per line: \`- [Title](https://…) #tag @project-key — note @added(YYYY-MM-DD)\`. \`@project-key\` lists it on that project's Chart |
 | \`reminders.md\` | Recurring reminders |
 | \`scratchpad.txt\` | Plain-text scratchpad for transient jottings (no markdown); moved items are removed from it |
 | \`scratch/<Name>.txt\` | More scratchpad tabs, plain text like \`scratchpad.txt\`. A tab shows only once it's listed in \`scratch/tabs.json\` (\`{"tabs": [{"name": "<Name>"}]}\`, in tab order) |
 | \`templates/\` | Templates for new files: don't change unless asked |
-| \`personal/\` | The owner's personal space (see "Personal space" below): its own logs, notes, flags, lists and recipes |
+| \`personal/\` | The owner's personal space (see "Personal space" below): its own logs, notes, flags, lists, recipes and bookmarks |
 
 Dates are always \`YYYY-MM-DD\`. Every file may start with YAML frontmatter between \`---\` lines: keep it valid.
 
@@ -91,6 +92,7 @@ Diagrams: \`\`\`mermaid code blocks render in Keel.
 - **"What did I do on X this week?"** → read the \`## Work\` blocks for that key in the week's logs (Sat to Fri),
   plus ticked tasks tagged to it.
 - **Summaries or reports** → answer in the chat unless asked to save one; saved reports go in \`notes/\`.
+- **"Bookmark / save this link"** → add a line to \`bookmarks/Inbox.md\` (or the collection named; \`personal/bookmarks/\` for personal links) in the format above, with today's \`@added(…)\`, unless the address is already in one. When tagging links, change only their tags.
 
 ## Personal space
 Everything under \`personal/\` is personal; everything else is work. Keel shows one or the other (Work / Personal mode).
@@ -101,6 +103,7 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 | \`personal/logs/YYYY/YYYY-MM-DD.md\` | Personal day log: \`## Tasks\` and \`## Log\` (no \`## Work\`) |
 | \`personal/notes/…\` | Personal notes |
 | \`personal/flags/…md\` | Personal flags (same format as \`flags/\`) |
+| \`personal/bookmarks/<Collection>.md\` | Personal waypoints (same format as \`bookmarks/\`) |
 | \`personal/reminders.md\` | Personal recurring reminders (same format as \`reminders.md\`) |
 | \`personal/scratchpad.txt\` | The personal scratchpad (same as \`scratchpad.txt\`, which is work's) |
 | \`personal/scratch/<Name>.txt\` | The personal scratchpad's other tabs, listed in \`personal/scratch/tabs.json\` |
@@ -119,8 +122,14 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 - **"Plan the week's dinners" / "plan our meals"** → follow the \`meal-plan\` skill (\`.claude/skills/meal-plan/SKILL.md\`): \`Meal preferences.md\` first, the plan into \`Meal plan.md\`, the ingredients onto the shopping list.
 `;
 
+/** The guide before Waypoints (bookmarks). */
+const BEFORE_WAYPOINTS = CLAUDE_GUIDE.replace(/\| `bookmarks\/<Collection>\.md` \|.*\n/, "")
+  .replace(/\| `personal\/bookmarks\/<Collection>\.md` \|.*\n/, "")
+  .replace(/- \*\*"Bookmark \/ save this link"\*\*.*\n/, "")
+  .replace("lists, recipes and bookmarks |", "lists and recipes |");
+
 /** The guide before meal planning. */
-const BEFORE_MEALS = CLAUDE_GUIDE.replace(/\| `personal\/lists\/Meal plan\.md` \|.*\n/, "")
+const BEFORE_MEALS = BEFORE_WAYPOINTS.replace(/\| `personal\/lists\/Meal plan\.md` \|.*\n/, "")
   .replace(/\| `personal\/notes\/Meal preferences\.md` \|.*\n/, "")
   .replace(/- \*\*"Plan the week's dinners".*\n/, "");
 
@@ -145,6 +154,8 @@ const BEFORE_PERSONAL_REMINDERS = BEFORE_BOOKS.replace(/\| `personal\/reminders\
 
 /** Earlier versions of the guide: a CLAUDE.md still exactly like one of these is replaced with the current one. */
 export const PREVIOUS_GUIDES: string[] = [
+  // before Waypoints (bookmarks)
+  BEFORE_WAYPOINTS,
   // before meal planning
   BEFORE_MEALS,
   // before recipes kept the days they were made

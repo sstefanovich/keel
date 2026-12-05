@@ -1638,3 +1638,198 @@ button.link:hover:not(:disabled) {
 .book-view .recipe-notes h2 {
   margin-bottom: 8px;
 }
+
+/* ---------- Waypoints (bookmarks) ---------- */
+.waypoint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.waypoint {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+}
+.waypoint:first-child {
+  border-top: 0;
+}
+.waypoint:hover {
+  background: var(--hover);
+}
+.waypoint-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 3px;
+  object-fit: contain;
+}
+.waypoint-icon.none {
+  color: var(--muted);
+}
+/* many site icons are dark on transparent: give them a light backing in dark mode */
+:root[data-theme="dark"] img.waypoint-icon {
+  background: rgba(255, 255, 255, 0.88);
+  padding: 1px;
+}
+.waypoint-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.waypoint-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.waypoint-title {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waypoint-title:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.waypoint-host {
+  flex: none;
+  font-size: 12px;
+}
+.waypoint-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12px;
+}
+.waypoint-meta .recipe-tag {
+  cursor: pointer;
+}
+.waypoint-meta .recipe-tag.on {
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+.waypoint-meta .recipe-tag.mention {
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--text);
+}
+.waypoint-col {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.waypoint-note {
+  color: var(--muted);
+}
+.waypoint-date {
+  font-size: 12px;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.waypoint-actions {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+}
+.waypoint:hover .waypoint-actions,
+.waypoint-actions:focus-within {
+  opacity: 1;
+}
+.waypoint-actions .danger {
+  color: var(--danger, #c0392b);
+  font-size: 12px;
+}
+.waypoint.editing {
+  display: block;
+  background: var(--surface-2);
+}
+.waypoint-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 12px;
+}
+.waypoint-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.waypoint-form label.wide {
+  grid-column: span 2;
+}
+.waypoint-form input {
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.waypoint-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+}
+.waypoint-more {
+  margin-top: 10px;
+}
+.waypoint-import {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.waypoint-import h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-size: 17px;
+}
+.waypoint-profiles {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.waypoint-profiles label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.waypoint-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.waypoint-import-actions .ghost:last-child {
+  margin-left: auto;
+}
+/* Waypoints on a project's Chart */
+.chart-waypoints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.chart-waypoints li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

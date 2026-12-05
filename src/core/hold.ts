@@ -2,6 +2,7 @@ import { CLAUDE_GUIDE, PREVIOUS_GUIDES } from "./claudeGuide";
 import { MEAL_PLAN_SKILL, STATUS_REPORT_SKILL, TIMECARD_SKILL } from "./claudeSkills";
 import { cookedDates, withCooked, withoutCooked } from "./cooked";
 import { linkTargets, MEAL_PLAN_LIST, MEAL_PREFERENCES, MEAL_PREFERENCES_PATH } from "./meals";
+import { collectionName, formatWaypoint, ImportPlan, INBOX, parseWaypointLine, urlKey, Waypoint, WaypointFields } from "./waypoints";
 import { ISODate, addDays, hhmm, toISO, today as todayISO } from "./dates";
 import { HoldFs } from "./fs";
 import { recipeIngredientLines } from "./recipeLayout";
@@ -630,6 +631,109 @@ export class Hold {
     });
   }
 
+  // ---------- waypoints (bookmarks), in either space ----------
+
+  waypointsFolder(space: Space): string {
+    return space === "personal" ? `${PERSONAL}bookmarks` : "bookmarks";
+  }
+
+  waypointPath(space: Space, collection: string): string {
+    return `${this.waypointsFolder(space)}/${safeFileName(collectionName(collection)) || INBOX}.md`;
+  }
+
+  /** A space's collections (their files), by name. */
+  waypointFiles(space: Space): ParsedFile[] {
+    return this.all()
+      .filter((f) => f.kind === "waypoints" && spaceOf(f.path) === space)
+      .sort((a, b) => basename(a.path).localeCompare(basename(b.path)));
+  }
+
+  /** The links in one collection file, in file order. */
+  waypointsIn(f: ParsedFile): Waypoint[] {
+    const collection = basename(f.path);
+    const out: Waypoint[] = [];
+    f.content.split(/\r?\n/).forEach((raw, line) => {
+      const w = parseWaypointLine(raw);
+      if (w) out.push({ ...w, file: f.path, collection, line, raw });
+    });
+    return out;
+  }
+
+  /** Every link kept in a space (or both). */
+  waypoints(space?: Space): Waypoint[] {
+    const files = space ? this.waypointFiles(space) : [...this.waypointFiles("work"), ...this.waypointFiles("personal")];
+    return files.flatMap((f) => this.waypointsIn(f));
+  }
+
+  /** The work links tied with @key to any of these projects or clients (@project, @client, @client/project). */
+  waypointsFor(keys: string[]): Waypoint[] {
+    const ks = new Set(keys.map((k) => k.toLowerCase()));
+    return this.waypoints("work").filter((w) => w.mentions.some((m) => ks.has(m) || m.split("/").some((part) => ks.has(part))));
+  }
+
+  /** The link already kept at this address in a space, if any. */
+  findWaypoint(space: Space, url: string): Waypoint | undefined {
+    const key = urlKey(url);
+    return this.waypoints(space).find((w) => urlKey(w.url) === key);
+  }
+
+  /** Make a collection's file if it's missing; returns its path. */
+  async ensureWaypointCollection(space: Space, collection: string): Promise<string> {
+    const path = this.waypointPath(space, collection);
+    if (!(await this.fs.exists(path))) await this.save(path, `# ${basename(path)}\n\n`);
+    return path;
+  }
+
+  /** Add links to a collection, in one write. */
+  private async appendWaypoints(space: Space, collection: string, items: WaypointFields[]): Promise<void> {
+    if (!items.length) return;
+    const path = await this.ensureWaypointCollection(space, collection);
+    const content = (await this.fs.read(path)).replace(/\s+$/, "");
+    // a blank line under the heading of a new collection
+    const gap = /^# [^\n]*$/.test(content) ? "\n\n" : "\n";
+    await this.save(path, `${content}${gap}${items.map(formatWaypoint).join("\n")}\n`);
+  }
+
+  /** Keep a link (today's date as when it was added). False when the address is already kept in the space. */
+  async addWaypoint(space: Space, collection: string, w: Omit<WaypointFields, "added"> & { added?: ISODate }): Promise<boolean> {
+    if (this.findWaypoint(space, w.url)) return false;
+    await this.appendWaypoints(space, collection, [{ ...w, added: w.added ?? todayISO() }]);
+    return true;
+  }
+
+  /** Change a link in place, or move it to another collection. */
+  async updateWaypoint(w: Waypoint, next: WaypointFields, collection = w.collection): Promise<void> {
+    if (collection !== w.collection) {
+      await this.removeWaypoint(w);
+      await this.appendWaypoints(spaceOf(w.file), collection, [next]);
+      return;
+    }
+    await this.editLines(w.file, (lines) => {
+      if (lines[w.line] !== w.raw) throw new Error("That collection changed; try again.");
+      lines[w.line] = formatWaypoint(next);
+    });
+  }
+
+  async removeWaypoint(w: Waypoint): Promise<void> {
+    await this.editLines(w.file, (lines) => {
+      if (lines[w.line] !== w.raw) throw new Error("That collection changed; try again.");
+      lines.splice(w.line, 1);
+    });
+  }
+
+  /** Add an import plan's new links; returns how many. */
+  async importWaypoints(space: Space, plan: ImportPlan): Promise<number> {
+    for (const [collection, items] of plan.add) await this.appendWaypoints(space, collection, items);
+    return plan.count;
+  }
+
+  /** Every tag in use in a space, with how many links have it, most used first. */
+  waypointTags(space: Space): { tag: string; count: number }[] {
+    const counts = new Map<string, number>();
+    for (const w of this.waypoints(space)) for (const t of w.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }
+
   // ---------- shared by recipes and books: dated notes, ratings, collections ----------
 
   /** Add a dated line under a file's "## Notes" (made if missing): "- 2026-11-18: used less clove". */
@@ -1161,7 +1265,7 @@ export class Hold {
   /** Tasks (in one space, or both). List items and recipe and book lines are checklists, not tasks. */
   tasks(space?: Space): Task[] {
     return this.all()
-      .filter((f) => f.kind !== "template" && f.kind !== "list" && f.kind !== "recipe" && f.kind !== "book" && (!space || spaceOf(f.path) === space))
+      .filter((f) => f.kind !== "template" && f.kind !== "list" && f.kind !== "recipe" && f.kind !== "book" && f.kind !== "waypoints" && (!space || spaceOf(f.path) === space))
       .flatMap((f) => f.tasks);
   }
 

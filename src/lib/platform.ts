@@ -291,6 +291,32 @@ export async function bookSearch(query: string): Promise<BookHit[]> {
   return invoke<BookHit[]>("book_search", { query });
 }
 
+export interface BrowserProfile {
+  /** "Edge", "Chrome" or "Brave" */
+  browser: string;
+  /** The profile's folder ("Default", "Profile 1") */
+  profile: string;
+  /** The profile's name as the browser shows it */
+  name: string;
+  /** Its Bookmarks file, as is */
+  json: string;
+}
+
+/**
+ * The Edge, Chrome and Brave profiles on this computer that have bookmarks. Outside the desktop
+ * app there are none (a test can put some in localStorage "keel.devBrowserBookmarks").
+ */
+export async function browserBookmarks(): Promise<BrowserProfile[]> {
+  if (!isTauri) {
+    try {
+      return JSON.parse(localStorage.getItem("keel.devBrowserBookmarks") ?? "[]");
+    } catch {
+      return [];
+    }
+  }
+  return invoke<BrowserProfile[]>("browser_bookmarks");
+}
+
 /** A recipe read from its page (the structured data recipe sites publish); title only when there's none. */
 export async function recipeFromUrl(url: string): Promise<RecipeInfo> {
   if (!isTauri) throw new Error("Recipes can only be imported in the desktop app");

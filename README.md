@@ -20,6 +20,7 @@ whenever you like; Keel picks up the changes.
   did underneath. The Timesheet turns that into a week grid you can copy into your time system.
 - **Client status reports.** Dispatch builds a weekly update from your logs, meetings and tasks.
 - **Quick capture.** Ctrl+Alt+K anywhere in Windows: log hours, add a task, set a reminder, hoist a flag.
+- **Waypoints.** Your bookmarks from Edge, Chrome and Brave in one place, tagged, in collections and tied to projects.
 - **Work and personal modes.** A separate personal space with its own logs, reminders and scratchpad, plus shopping lists, recipes and books.
 - **Claude built in.** A chat sidebar that works in your Hold, and a Timesheet button that has Claude
   fill your timecard or draft a status report.
@@ -105,6 +106,7 @@ before you press Enter.
 | `remind me 3pm call the bank` | Adds a reminder (also `tomorrow 9am …`) |
 | `wait Jordan: firewall rules` | Adds an item to **Waiting on** |
 | `flag renew the TLS cert` | Hoists a Flag |
+| `bm https://… #azure @portal-rebuild a note` | Keeps the link in **Waypoints** (Inbox) |
 | anything else | A timestamped line in today's log |
 
 ### Waiting on
@@ -113,6 +115,23 @@ Anything you're waiting on someone for, grouped by person, with how long it's be
 `@waiting(Jordan)` on a task, or end it with the person's name: `- [ ] Load test results @Sam`.
 
 ![Waiting on: items grouped by person with their age](docs/screenshots/waiting.png)
+
+### Waypoints
+
+Bookmarks from every browser in one place, in both work and personal mode. **Import from browsers** reads
+the bookmarks of every Edge, Chrome and Brave profile on the computer. Pick the profiles for this space,
+and each top folder becomes a collection, the folders inside it become tags, and addresses you already keep
+are skipped, so you can run it again to pick up new ones. Keel only reads the browsers' bookmarks and never
+changes them.
+
+Paste a link to add it (Keel looks up the page's title), or capture one from anywhere with
+`bm https://…`. Filter by collection, tag or text, edit a link's title, tags and note, and tie it to a
+project with `@project`: the project's Chart then lists it. With Claude on, **Tag with Claude** suggests tags
+for links that have none. Each collection is a plain markdown file, one link per line:
+
+```markdown
+- [Container Apps pricing](https://azure.microsoft.com/…) #azure #pricing @portal-rebuild — compare with AKS @added(2026-01-05)
+```
 
 ### Personal mode
 
@@ -204,9 +223,10 @@ notes/…                        anything else, in any folders you like
 clients/contoso.md             a client: frontmatter name; bullets = Chart items
 projects/Portal Rebuild.md     a project: frontmatter client: contoso, status; bullets = Chart items
 flags/….md                     Flags (sticky notes): frontmatter color, created, lowered
+bookmarks/<Collection>.md      Waypoints: one link per line, with #tags, @project and a note
 reminders.md                   recurring reminders
 templates/{log,meeting,note,client}.md   how new files start; edit them freely
-personal/…                     the personal space: logs, flags, lists/, recipes/, books/, reminders.md, scratchpad.txt, scratch/
+personal/…                     the personal space: logs, flags, lists/, recipes/, books/, bookmarks/, reminders.md, scratchpad.txt, scratch/
 scratchpad.txt                 the (work) Scratchpad's first tab
 scratch/                       its other tabs (<Name>.txt) and their order (tabs.json)
 ```

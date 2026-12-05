@@ -12,6 +12,7 @@ import {
   FolderKanban,
   Hourglass,
   ListChecks,
+  MapPin,
   LucideIcon,
   NotebookPen,
   NotepadText,
@@ -40,6 +41,7 @@ export const VIEW_ICONS: Record<Exclude<View["kind"], "file">, LucideIcon> = {
   lists: ShoppingCart,
   recipes: ChefHat,
   books: BookOpen,
+  waypoints: MapPin,
 };
 
 export const VIEW_TITLES: Record<Exclude<View["kind"], "file">, string> = {
@@ -56,6 +58,7 @@ export const VIEW_TITLES: Record<Exclude<View["kind"], "file">, string> = {
   lists: "Lists",
   recipes: "Recipes",
   books: "Books",
+  waypoints: "Waypoints",
 };
 
 export const FILE_ICONS: Record<FileKind, LucideIcon> = {
@@ -70,6 +73,7 @@ export const FILE_ICONS: Record<FileKind, LucideIcon> = {
   list: ShoppingCart,
   recipe: ChefHat,
   book: BookOpen,
+  waypoints: MapPin,
 };
 
 /** Title and icon for a view (a tab, a switcher row, …). */

@@ -15,9 +15,10 @@ export type View =
   | { kind: "settings"; section?: string }
   | { kind: "lists" }
   | { kind: "recipes"; q?: string }
-  | { kind: "books"; q?: string };
+  | { kind: "books"; q?: string }
+  | { kind: "waypoints"; q?: string; tag?: string };
 
-const VIEW_KINDS = new Set(["file", "agenda", "scratch", "flags", "waiting", "dispatch", "charts", "timesheet", "calendar", "search", "settings", "lists", "recipes", "books"]);
+const VIEW_KINDS = new Set(["file", "agenda", "scratch", "flags", "waiting", "dispatch", "charts", "timesheet", "calendar", "search", "settings", "lists", "recipes", "books", "waypoints"]);
 
 export function isView(v: unknown): v is View {
   if (typeof v !== "object" || v === null) return false;
