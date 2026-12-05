@@ -139,10 +139,11 @@ notes, and put them on shelves ("Book club", "Sci-fi"); a book can sit on severa
 - **Calendars:** subscribe to Outlook or Google calendars by their ICS link to see meetings in a
   month or week view, and start meeting notes from them.
 - **Reminders:** Windows notifications, one-off or recurring (`daily`, `weekdays`, `mon,thu 9am`, `monthly 1`).
-- **Scratchpad:** plain-text tabs for jottings, with buttons to move a line somewhere permanent. Two tabs side
-  by side, find and replace (with regular expressions), format, minify and check JSON (comments and trailing
-  commas fixed on the way), Base64 and URL encoding, sorting and de-duplicating lines, and saving a tab as a
-  note or to a file.
+- **Scratchpad:** tabs for jottings, with buttons to move a line somewhere permanent. Each tab shows as plain
+  text, markdown (live preview) or JSON (colours, folding, errors underlined), with spaces, tabs and line ends
+  made visible on request, line numbers, multiple cursors and find and replace. Two tabs can sit side by side
+  and be compared. Converters for JWTs, JSON ↔ YAML, timestamps, CSV → tables, Base64, URLs, case and more;
+  ask Claude about a selection; closed tabs can be reopened; drop a text file to open it as a tab.
 - **File history:** automatic local snapshots (kept in a git repository inside the Hold, nothing is pushed),
   with a diff view and one-click restore.
 - **Claude:** a chat sidebar (Ctrl+\`) that runs [Claude Code](https://claude.com/claude-code) in your

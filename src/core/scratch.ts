@@ -1,4 +1,6 @@
 /** The scratchpad: a plain-text page in the hold for transient jottings, one per space. */
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { diffLines } from "./diff";
 import { PERSONAL, Space } from "./parse";
 
 /** The work scratchpad (the original, so existing jottings stay at work). */
@@ -64,7 +66,32 @@ export interface ScratchTab {
   mono?: boolean;
   /** Long lines scroll sideways instead of wrapping */
   nowrap?: boolean;
+  /** Spaces, tabs and line ends drawn as symbols */
+  symbols?: boolean;
+  /** Line numbers (and fold markers) in a gutter */
+  lines?: boolean;
+  /** How the text is shown: plain (the default), markdown with live preview, or JSON */
+  mode?: ScratchMode;
+  /** A colour to tell the tab apart */
+  color?: TabColor;
 }
+
+export const SCRATCH_MODES = ["markdown", "json"] as const;
+export type ScratchMode = (typeof SCRATCH_MODES)[number];
+export const TAB_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"] as const;
+export type TabColor = (typeof TAB_COLORS)[number];
+
+/** A closed tab, kept for a while so it can be reopened. */
+export interface ClosedTab {
+  name: string;
+  /** Where its text is kept meanwhile (a dot-folder, which the hold doesn't list) */
+  path: string;
+  /** ISO time it was closed */
+  at: string;
+}
+
+/** How many closed tabs are kept; older ones are deleted. */
+export const MAX_CLOSED = 10;
 
 export const MAIN_TAB_NAME = "Scratch";
 
@@ -105,27 +132,53 @@ export function uniqueTabName(base: string, taken: string[]): string {
   for (let i = 2; ; i++) if (!used.has(`${clean} ${i}`.toLowerCase())) return `${clean} ${i}`;
 }
 
-interface ManifestTab {
+/** Where a closed tab's text waits, in case it's reopened. */
+export function closedTabPath(space: Space, name: string, at: Date): string {
+  return `${scratchDir(space)}.closed/${cleanTabName(name)}.${at.getTime()}.txt`;
+}
+
+type TabOptions = Pick<ScratchTab, "mono" | "nowrap" | "symbols" | "lines" | "mode" | "color">;
+interface ManifestTab extends TabOptions {
   name: string;
-  mono?: boolean;
-  nowrap?: boolean;
 }
 interface Manifest {
-  main?: Omit<ManifestTab, "name">;
+  main?: TabOptions;
   tabs?: ManifestTab[];
+  closed?: ClosedTab[];
 }
 
-const opts = (t: { mono?: boolean; nowrap?: boolean }) => ({ ...(t.mono ? { mono: true } : {}), ...(t.nowrap ? { nowrap: true } : {}) });
+/** A tab's options as stored: only the ones that are set, and only values Keel knows. */
+function opts(t: Partial<Record<keyof TabOptions, unknown>>): TabOptions {
+  const o: TabOptions = {};
+  for (const k of ["mono", "nowrap", "symbols", "lines"] as const) if (t[k] === true) o[k] = true;
+  if (SCRATCH_MODES.includes(t.mode as ScratchMode)) o.mode = t.mode as ScratchMode;
+  if (TAB_COLORS.includes(t.color as TabColor)) o.color = t.color as TabColor;
+  return o;
+}
 
-/** The tabs from tabs.json (missing or broken: just the main page). */
-export function parseScratchTabs(json: string | null, space: Space = "work"): ScratchTab[] {
-  let m: Manifest = {};
+function readManifest(json: string | null): Manifest {
   try {
     const v = json ? JSON.parse(json) : {};
-    if (v && typeof v === "object" && !Array.isArray(v)) m = v;
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
   } catch {
     // a hand-broken manifest falls back to the main tab; the files themselves are untouched
   }
+  return {};
+}
+
+/** Closed tabs from tabs.json, newest first. */
+export function parseClosedTabs(json: string | null, space: Space = "work"): ClosedTab[] {
+  const m = readManifest(json);
+  const dir = `${scratchDir(space)}.closed/`;
+  return (Array.isArray(m.closed) ? m.closed : [])
+    .filter((c) => typeof c?.name === "string" && typeof c.path === "string" && c.path.startsWith(dir) && !c.path.includes(".."))
+    .map((c) => ({ name: c.name, path: c.path, at: String(c.at ?? "") }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** The tabs from tabs.json (missing or broken: just the main page). */
+export function parseScratchTabs(json: string | null, space: Space = "work"): ScratchTab[] {
+  const m = readManifest(json);
   const tabs: ScratchTab[] = [{ name: MAIN_TAB_NAME, path: scratchPath(space), main: true, ...opts(m.main ?? {}) }];
   const seen = new Set([MAIN_TAB_NAME.toLowerCase()]);
   for (const t of Array.isArray(m.tabs) ? m.tabs : []) {
@@ -137,11 +190,12 @@ export function parseScratchTabs(json: string | null, space: Space = "work"): Sc
   return tabs;
 }
 
-/** tabs.json for these tabs. */
-export function serializeScratchTabs(tabs: ScratchTab[]): string {
+/** tabs.json for these tabs (and the closed ones still kept). */
+export function serializeScratchTabs(tabs: ScratchTab[], closed: ClosedTab[] = []): string {
   const main = tabs.find((t) => t.main);
   const m: Manifest = { tabs: tabs.filter((t) => !t.main).map((t) => ({ name: t.name, ...opts(t) })) };
-  if (main && (main.mono || main.nowrap)) m.main = opts(main);
+  if (main && Object.keys(opts(main)).length) m.main = opts(main);
+  if (closed.length) m.closed = closed;
   return `${JSON.stringify(m, null, 2)}\n`;
 }
 
@@ -258,6 +312,28 @@ export function formatJson(text: string, { indent = 2, sort = false }: { indent?
   return repaired ? { ok: true, text: out, repaired } : { ok: true, text: out };
 }
 
+/**
+ * What's wrong with strict JSON, and where (null when it's valid). `fixable` when it's only
+ * comments, trailing commas or single quotes, which Format repairs.
+ */
+export function checkJson(text: string): null | { error: string; at: number; fixable: boolean } {
+  if (!text.trim()) return null;
+  try {
+    JSON.parse(text);
+    return null;
+  } catch (e) {
+    const r = parseError(text, e);
+    let fixable = false;
+    try {
+      JSON.parse(relaxJson(text));
+      fixable = true;
+    } catch {
+      // a real error
+    }
+    return { error: r.ok ? "Not valid JSON" : r.error, at: !r.ok && r.at !== undefined ? r.at : text.length, fixable };
+  }
+}
+
 /** True when the page as a whole is a JSON object or array (for the footer's "JSON ✓"). */
 export function looksLikeJson(text: string): "valid" | "invalid" | null {
   const t = text.trim();
@@ -306,72 +382,9 @@ export function tidyLines(text: string): string {
   return text.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n");
 }
 
-// ---------- find & replace ----------
-
-export interface FindOptions {
-  matchCase?: boolean;
-  wholeWord?: boolean;
-  regex?: boolean;
-}
-
-/** Stop counting past this many matches (a one-letter search in a huge page). */
-export const MAX_MATCHES = 10_000;
-
-/**
- * The search as a RegExp, or the reason it isn't one: global for finding, or `sticky` (only at
- * lastIndex, and not global, which would make replace() start from 0) for replacing one match.
- */
-function searchRegex(query: string, o: FindOptions, sticky = false): RegExp | string {
-  let src = o.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (o.wholeWord) src = `\\b(?:${src})\\b`;
-  try {
-    return new RegExp(src, `${sticky ? "y" : "g"}${o.matchCase ? "" : "i"}m`);
-  } catch (e) {
-    return e instanceof Error ? e.message.replace(/^Invalid regular expression: /, "") : "Not a valid pattern";
-  }
-}
-
-/** Where `query` occurs: [start, end) pairs, empty matches skipped. `error` for a bad pattern. */
-export function findMatches(text: string, query: string, o: FindOptions = {}): { matches: [number, number][]; error?: string } {
-  if (!query) return { matches: [] };
-  const re = searchRegex(query, o);
-  if (typeof re === "string") return { matches: [], error: re };
-  const matches: [number, number][] = [];
-  for (let m = re.exec(text); m && matches.length < MAX_MATCHES; m = re.exec(text)) {
-    if (m[0] === "") {
-      re.lastIndex++;
-      continue;
-    }
-    matches.push([m.index, m.index + m[0].length]);
-  }
-  return { matches };
-}
-
-/** What the match at [start, end) becomes: `$1`, `$&` and so on work in regex mode. */
-export function replacementFor(text: string, [start, end]: [number, number], query: string, replacement: string, o: FindOptions = {}): string {
-  if (!o.regex) return replacement;
-  const re = searchRegex(query, o, true);
-  if (typeof re === "string") return replacement;
-  re.lastIndex = start;
-  const out = text.replace(re, replacement);
-  return out.slice(start, out.length - (text.length - end));
-}
-
-/** Every match replaced. */
-export function replaceAll(text: string, query: string, replacement: string, o: FindOptions = {}): { text: string; count: number } {
-  const { matches } = findMatches(text, query, o);
-  let out = "";
-  let at = 0;
-  for (const m of matches) {
-    out += text.slice(at, m[0]) + replacementFor(text, m, query, replacement, o);
-    at = m[1];
-  }
-  return { text: out + text.slice(at), count: matches.length };
-}
-
 // ---------- encoding ----------
 
-export type Converted = { ok: true; text: string } | { ok: false; error: string };
+export type Converted = { ok: true; text: string; note?: string } | { ok: false; error: string };
 
 /** Base64 of the text's UTF-8 bytes. */
 export function base64Encode(text: string): string {
@@ -406,4 +419,207 @@ export function urlDecode(text: string): Converted {
   } catch {
     return { ok: false, error: "Has a % that isn't followed by a valid code" };
   }
+}
+
+/** "in 3 hours" / "2 days ago" */
+function relative(ms: number): string {
+  const s = Math.abs(ms) / 1000;
+  const [n, unit] = s < 90 ? [Math.round(s), "second"] : s < 5400 ? [Math.round(s / 60), "minute"] : s < 129600 ? [Math.round(s / 3600), "hour"] : [Math.round(s / 86400), "day"];
+  const span = `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return ms >= 0 ? `in ${span}` : `${span} ago`;
+}
+
+/** A JWT's header and payload as JSON (the signature isn't checked), and when it expires. */
+export function jwtDecode(token: string, now = new Date()): Converted {
+  const parts = token.trim().replace(/^Bearer\s+/i, "").split(".");
+  if (parts.length !== 3) return { ok: false, error: "Not a JWT: that's three Base64 parts separated by dots" };
+  let header: unknown;
+  let payload: Record<string, unknown>;
+  try {
+    const part = (p: string) => {
+      const r = base64Decode(p);
+      if (!r.ok) throw new Error(r.error);
+      return JSON.parse(r.text);
+    };
+    header = part(parts[0]);
+    payload = part(parts[1]);
+  } catch {
+    return { ok: false, error: "Not a JWT: its parts aren't Base64-encoded JSON" };
+  }
+  const when = (k: string) => (typeof payload[k] === "number" ? new Date((payload[k] as number) * 1000) : null);
+  const exp = when("exp");
+  const iat = when("iat");
+  const notes = [
+    exp ? `${exp < now ? "Expired" : "Expires"} ${exp.toISOString().replace(".000Z", "Z")} (${relative(exp.getTime() - now.getTime())})` : "No expiry",
+    iat ? `issued ${relative(iat.getTime() - now.getTime())}` : "",
+    "signature not checked",
+  ];
+  return { ok: true, text: JSON.stringify({ header, payload }, null, 2), note: notes.filter(Boolean).join(" · ") };
+}
+
+/** JSON (comments and trailing commas allowed) as YAML. */
+export function jsonToYaml(text: string): Converted {
+  const f = formatJson(text, { indent: 0 });
+  if (!f.ok) return { ok: false, error: `Not valid JSON: ${f.error}${f.line ? ` (line ${f.line}, column ${f.col})` : ""}` };
+  return { ok: true, text: stringifyYaml(JSON.parse(f.text)).replace(/\n$/, "") };
+}
+
+/** YAML as pretty-printed JSON. */
+export function yamlToJson(text: string): Converted {
+  try {
+    const v = parseYaml(text);
+    if (v === undefined || v === null) return { ok: false, error: "Nothing to convert" };
+    return { ok: true, text: JSON.stringify(v, null, 2) };
+  } catch (e) {
+    return { ok: false, error: `Not valid YAML: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}` };
+  }
+}
+
+/**
+ * A Unix timestamp (seconds, or milliseconds when 12+ digits) as an ISO date in UTC, or a date
+ * as a Unix timestamp in seconds.
+ */
+export function convertTime(text: string): Converted {
+  const s = text.trim();
+  if (/^-?\d{9,13}(\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    const ms = s.replace(/^-/, "").split(".")[0].length >= 12 ? n : n * 1000;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return { ok: false, error: "That's out of range for a date" };
+    return { ok: true, text: d.toISOString().replace(".000Z", "Z"), note: `${ms === n ? "Milliseconds" : "Seconds"} since 1970 · ${d.toLocaleString()} your time` };
+  }
+  const t = Date.parse(s);
+  if (Number.isNaN(t)) return { ok: false, error: "Not a date or a Unix timestamp" };
+  return { ok: true, text: String(Math.floor(t / 1000)), note: `${new Date(t).toISOString().replace(".000Z", "Z")} in seconds since 1970` };
+}
+
+/** The text as a JSON string literal, quotes included. */
+export function jsonEscape(text: string): string {
+  return JSON.stringify(text);
+}
+
+/** A JSON string literal (quotes optional) back to the text it stands for. */
+export function jsonUnescape(text: string): Converted {
+  const s = text.trim();
+  try {
+    const v = JSON.parse(/^"[\s\S]*"$/.test(s) ? s : `"${s}"`);
+    if (typeof v === "string") return { ok: true, text: v };
+  } catch {
+    // reported below
+  }
+  return { ok: false, error: "Not an escaped JSON string" };
+}
+
+/** Rows of comma-, semicolon- or tab-separated values (tabs when pasted from a spreadsheet); quotes respected. */
+export function parseDelimited(text: string): string[][] {
+  const first = text.split("\n", 1)[0];
+  const count = (c: string) => first.split(c).length - 1;
+  const delim = count("\t") ? "\t" : count(";") > count(",") ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') field += c;
+      else if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else quoted = false;
+    } else if (c === '"' && field === "") quoted = true;
+    else if (c === delim) {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += c;
+  }
+  if (field !== "" || row.length) rows.push([...row, field]);
+  return rows.filter((r) => r.some((f) => f.trim()));
+}
+
+/** CSV or TSV as a markdown table, the first row as its header. */
+export function csvToMarkdown(text: string): Converted {
+  const rows = parseDelimited(text.trim());
+  const cols = Math.max(0, ...rows.map((r) => r.length));
+  if (!rows.length || cols < 2) return { ok: false, error: "Needs rows of comma- or tab-separated values" };
+  const cells = rows.map((r) => Array.from({ length: cols }, (_, i) => (r[i] ?? "").trim().replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>")));
+  const widths = Array.from({ length: cols }, (_, i) => Math.max(3, ...cells.map((r) => r[i].length)));
+  const line = (r: string[]) => `| ${r.map((c, i) => c.padEnd(widths[i])).join(" | ")} |`;
+  const rule = `| ${widths.map((w) => "-".repeat(w)).join(" | ")} |`;
+  return { ok: true, text: [line(cells[0]), rule, ...cells.slice(1).map(line)].join("\n"), note: `${rows.length - 1} row${rows.length === 2 ? "" : "s"}, ${cols} columns` };
+}
+
+export const CASES = ["camel", "snake", "kebab", "upper", "lower", "title"] as const;
+export type TextCase = (typeof CASES)[number];
+
+/** The words in an identifier or phrase: "userID", "user_id", "user-id" and "User ID" all give user, id. */
+function wordsOf(s: string): string[] {
+  return s
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, "$1 $2")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((w) => w.toLowerCase());
+}
+
+/** The text in another case; camel, snake and kebab work line by line, keeping indentation. */
+export function changeCase(text: string, to: TextCase): string {
+  if (to === "upper") return text.toUpperCase();
+  if (to === "lower") return text.toLowerCase();
+  if (to === "title") return text.toLowerCase().replace(/(^|[\s\-_/("'])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+  const join = (w: string[]) =>
+    to === "snake" ? w.join("_") : to === "kebab" ? w.join("-") : w.map((x, i) => (i ? x[0].toUpperCase() + x.slice(1) : x)).join("");
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^(\s*)(.*?)(\s*)$/, (_, a: string, body: string, z: string) => a + join(wordsOf(body)) + z))
+    .join("\n");
+}
+
+// ---------- Claude ----------
+
+/** Selections up to this long go to Claude inline; longer ones only by file and line numbers. */
+export const INLINE_FOR_CLAUDE = 6000;
+
+/**
+ * A question for the Claude panel about a scratchpad tab, or `lines` [first, last] of it. It names
+ * the file (Claude can read it, and for "tidy" write it back) and quotes the text when it's short.
+ */
+export function scratchClaudePrompt(
+  ask: "explain" | "check" | "tidy" | "custom",
+  { tab, path, text, lines }: { tab: string; path: string; text: string; lines?: [number, number] },
+): string {
+  const file = `my scratchpad tab “${tab}” (\`${path}\` in the Keel folder)`;
+  const where = lines ? `${lines[0] === lines[1] ? `line ${lines[0]}` : `lines ${lines[0]}–${lines[1]}`} of ${file}` : file;
+  // a ``` inside the text would end the quote early
+  const quoted = text.length <= INLINE_FOR_CLAUDE ? `\n\n\`\`\`\n${text.replace(/```/g, "ˋˋˋ")}\n\`\`\`` : "";
+  if (ask === "explain") return `Explain ${where}.${quoted}`;
+  if (ask === "check") return `Check ${where} for mistakes or problems, and say how to fix them. Don't change the file.${quoted}`;
+  if (ask === "tidy") return `Tidy up ${where}: fix formatting, spelling and structure without changing the meaning, and save the result back to that file (plain text, same place).${quoted}`;
+  return `About ${where}:${quoted}\n\n`;
+}
+
+// ---------- compare ----------
+
+/** Lines (1-based) only in `a`, and only in `b`, for highlighting two tabs side by side. */
+export function compareLines(a: string, b: string): { left: number[]; right: number[] } {
+  const left: number[] = [];
+  const right: number[] = [];
+  let l = 1;
+  let r = 1;
+  // one tab ending with a newline and the other not isn't worth a highlighted empty line
+  const end = (s: string) => s.replace(/\r?\n$/, "");
+  for (const d of diffLines(end(a), end(b))) {
+    if (d.kind === "same") {
+      l++;
+      r++;
+    } else if (d.kind === "del") left.push(l++);
+    else right.push(r++);
+  }
+  return { left, right };
 }
