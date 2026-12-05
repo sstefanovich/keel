@@ -1,5 +1,6 @@
 import { CLAUDE_GUIDE, PREVIOUS_GUIDES } from "./claudeGuide";
 import { STATUS_REPORT_SKILL, TIMECARD_SKILL } from "./claudeSkills";
+import { cookedDates, withCooked, withoutCooked } from "./cooked";
 import { ISODate, addDays, hhmm, toISO, today as todayISO } from "./dates";
 import { HoldFs } from "./fs";
 import { recipeIngredientLines } from "./recipeLayout";
@@ -19,6 +20,7 @@ import {
   basename,
   parseFile,
   replaceBody,
+  splitFrontmatter,
   setFrontmatterField,
   setTaskChar,
   yamlScalar,
@@ -681,6 +683,24 @@ export class Hold {
   }
   recipeRating(f: ParsedFile) {
     return this.rating(f);
+  }
+  /** The dates a recipe was made (its `cooked:` list), oldest first. */
+  cookedDates(f: ParsedFile): ISODate[] {
+    return cookedDates(f.frontmatter.cooked);
+  }
+  /** Note that a recipe was made on a day (today unless given); a day already there is kept once. */
+  async markCooked(path: string, date: ISODate = todayISO()): Promise<void> {
+    await this.setCooked(path, (dates) => withCooked(dates, date));
+  }
+  /** Take a day off a recipe's history (a mistake); the field goes when it's empty. */
+  async unmarkCooked(path: string, date: ISODate): Promise<void> {
+    await this.setCooked(path, (dates) => withoutCooked(dates, date));
+  }
+  private async setCooked(path: string, change: (dates: ISODate[]) => ISODate[]): Promise<void> {
+    let content = await this.fs.read(path);
+    const dates = change(cookedDates(splitFrontmatter(content).data.cooked));
+    content = setFrontmatterField(content, "cooked", dates.length ? yamlList(dates) : undefined);
+    await this.save(path, content);
   }
   rateRecipe(path: string, stars: number) {
     return this.setRating(path, stars);

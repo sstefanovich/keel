@@ -1,6 +1,8 @@
 import { Check, ChefHat, Clock, ExternalLink, FolderPlus, Link2, Pencil, Plus, Search, ShoppingCart, Users } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { DEFAULT_LIST } from "../../core/capture";
+import { agoText } from "../../core/cooked";
+import { today as todayISO } from "../../core/dates";
 import { minutesOf, recipeTerms, searchRecipes } from "../../core/recipeSearch";
 import { cookTime, keepRecipeImage, recipeImage, shopForRecipe, shopForRecipes } from "../recipes";
 import { ParsedFile } from "../../core/parse";
@@ -23,7 +25,7 @@ function host(url: unknown): string | undefined {
   }
 }
 
-type Sort = "best" | "name" | "rating" | "recent";
+type Sort = "best" | "name" | "rating" | "recent" | "lately";
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 const RATINGS: [number, string][] = [
@@ -86,16 +88,21 @@ export function RecipesView({ initial }: { initial?: string }) {
   );
   const hitOf = new Map(hits.map((h) => [h.path, h]));
   const byPath = new Map(inCol.map((f) => [f.path, f]));
+  const today = todayISO();
+  const lastMade = (f: ParsedFile) => hold.cookedDates(f).slice(-1)[0] as string | undefined;
   const recipes = hits
     .map((h) => byPath.get(h.path)!)
     .sort((a, b) =>
       sort === "best"
         ? 0 // already best first
-        : sort === "rating"
+        : sort === "lately"
+          ? // the longest since it was made first; never made after those, by name
+            (lastMade(a) ?? "9999").localeCompare(lastMade(b) ?? "9999") || a.title.localeCompare(b.title)
+          : sort === "rating"
           ? hold.recipeRating(b) - hold.recipeRating(a) || a.title.localeCompare(b.title)
-          : sort === "recent"
-            ? String(b.frontmatter.created ?? "").localeCompare(String(a.frontmatter.created ?? "")) || b.mtime - a.mtime
-            : a.title.localeCompare(b.title),
+            : sort === "recent"
+              ? String(b.frontmatter.created ?? "").localeCompare(String(a.frontmatter.created ?? "")) || b.mtime - a.mtime
+              : a.title.localeCompare(b.title),
     );
   // with several terms, best-first results split into "has everything" and "has some"
   const firstPartial = sort === "best" ? recipes.findIndex((f) => hitOf.get(f.path)!.matched < hitOf.get(f.path)!.terms) : -1;
@@ -322,6 +329,7 @@ export function RecipesView({ initial }: { initial?: string }) {
               <option value="name">Name</option>
               <option value="rating">Rating</option>
               <option value="recent">Newest</option>
+              <option value="lately">Not made lately</option>
             </select>
           </label>
           {filtering && (
@@ -347,6 +355,7 @@ export function RecipesView({ initial }: { initial?: string }) {
         <div className="recipe-grid">
           {recipes.map((f, i) => {
             const n = hold.recipeIngredients(f).length;
+            const made = lastMade(f);
             const src = typeof f.frontmatter.source === "string" ? f.frontmatter.source : undefined;
             const cols = hold.recipeCollections(f);
             const hit = hitOf.get(f.path)!;
@@ -392,6 +401,11 @@ export function RecipesView({ initial }: { initial?: string }) {
                       </span>
                     ) : null}
                     <span>{n ? `${n} ingredient${n === 1 ? "" : "s"}` : "no ingredients yet"}</span>
+                    {made && (
+                      <span className="recipe-last-made" title={`Made ${hold.cookedDates(f).length} time${hold.cookedDates(f).length === 1 ? "" : "s"}`}>
+                        <ChefHat size={12} aria-hidden="true" /> made {agoText(made, today)}
+                      </span>
+                    )}
                     {partial && (
                       <span className="recipe-partial" title="How many of your search words this recipe has">
                         {hit.matched} of {hit.terms}

@@ -1,5 +1,7 @@
-import { ArrowLeftRight, Check, Clock, ExternalLink, Minus, NotebookPen, Plus, RotateCcw, Sparkles, Users } from "lucide-react";
+import { ArrowLeftRight, CalendarPlus, Check, ChefHat, Clock, ExternalLink, Minus, NotebookPen, Plus, RotateCcw, Sparkles, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { agoText, cookedSummary } from "../../core/cooked";
+import { addDays, formatDate, today as todayISO } from "../../core/dates";
 import { formatAmount, scaleIngredient, servingsCount } from "../../core/scale";
 import { openUrl } from "../../lib/platform";
 import { ChatMarkdown } from "../ChatMarkdown";
@@ -35,11 +37,16 @@ export function RecipeView({ path, onRate, factor, onFactor }: { path: string; o
   const [done, setDone] = useState<Set<string>>(new Set());
   const [need, setNeed] = useState("");
   const [note, setNote] = useState("");
+  /** The "another day" date box, open with its date */
+  const [otherDay, setOtherDay] = useState<string | null>(null);
+  const [showCooked, setShowCooked] = useState(false);
   useEffect(() => {
     setGot(new Set());
     setDone(new Set());
     setNeed("");
     setNote("");
+    setOtherDay(null);
+    setShowCooked(false);
   }, [path]);
   if (!file) return null;
 
@@ -75,6 +82,20 @@ export function RecipeView({ path, onRate, factor, onFactor }: { path: string; o
       reportError(e);
     }
   };
+  const today = todayISO();
+  const cooked = hold.cookedDates(file);
+  const madeToday = cooked.includes(today);
+  const changeCooked = async (date: string, on: boolean) => {
+    try {
+      await flushEditors();
+      if (on) await hold.markCooked(path, date);
+      else await hold.unmarkCooked(path, date);
+      bump();
+      if (on) toast(date === today ? "Marked as made today" : `Marked as made ${formatDate(date)}`);
+    } catch (e) {
+      reportError(e);
+    }
+  };
   let stepNo = 0;
 
   return (
@@ -84,6 +105,67 @@ export function RecipeView({ path, onRate, factor, onFactor }: { path: string; o
         <div className="recipe-hero-text">
           <h1>{file.title}</h1>
           <Stars value={hold.recipeRating(file)} onChange={onRate} size={18} />
+          <div className="recipe-cooked">
+            {madeToday ? (
+              <button className="small icon-text recipe-made on" onClick={() => void changeCooked(today, false)} title="Made today. Click to undo">
+                <Check size={14} aria-hidden="true" /> Made today
+              </button>
+            ) : (
+              <button className="small icon-text recipe-made" onClick={() => void changeCooked(today, true)} title="Add today to the days you've made this">
+                <ChefHat size={14} aria-hidden="true" /> Made it today
+              </button>
+            )}
+            {otherDay === null ? (
+              <button className="ghost small icon-text" onClick={() => setOtherDay(addDays(today, -1))} title="You made it on another day">
+                <CalendarPlus size={14} aria-hidden="true" /> Another day
+              </button>
+            ) : (
+              <form
+                className="recipe-cooked-day"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (otherDay) void changeCooked(otherDay, true);
+                  setOtherDay(null);
+                }}
+              >
+                <input
+                  type="date"
+                  value={otherDay}
+                  max={today}
+                  autoFocus
+                  aria-label="Day you made it"
+                  onChange={(e) => setOtherDay(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setOtherDay(null)}
+                />
+                <button type="submit" className="small" disabled={!otherDay}>
+                  Add
+                </button>
+                <button type="button" className="ghost small" onClick={() => setOtherDay(null)}>
+                  Cancel
+                </button>
+              </form>
+            )}
+            {cooked.length > 0 ? (
+              <button className="link small recipe-cooked-sum" onClick={() => setShowCooked((v) => !v)} aria-expanded={showCooked} title="Show the days you made it">
+                {cookedSummary(cooked, today)}
+              </button>
+            ) : (
+              <span className="muted small-text">Not made yet</span>
+            )}
+          </div>
+          {showCooked && cooked.length > 0 && (
+            <ul className="recipe-cooked-list" aria-label="Days you made it">
+              {[...cooked].reverse().map((d) => (
+                <li key={d}>
+                  <span>{formatDate(d)}</span>
+                  <span className="muted">{agoText(d, today)}</span>
+                  <button className="ghost icon-btn small" onClick={() => void changeCooked(d, false)} title={`Remove ${formatDate(d)}`} aria-label={`Remove ${formatDate(d)}`}>
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <dl className="recipe-facts">
             {time && (
               <div>
