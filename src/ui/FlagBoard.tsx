@@ -6,6 +6,10 @@ import { ParsedFile } from "../core/parse";
 import { useHold } from "./HoldContext";
 import { useNav } from "./nav";
 
+/** A flag that says only "Our flag means death" flies the Gentleman Pirate's colours (Stede Bonnet, of the Revenge). */
+export const isJolly = (text: string) => /^\s*our flag means death[.!]*\s*$/i.test(text);
+export const JOLLY_HOIST = "Welcome aboard the Revenge, Captain Bonnet.";
+
 const colorOf = (f: ParsedFile): FlagColor =>
   FLAG_COLORS.includes(f.frontmatter.color as FlagColor) ? (f.frontmatter.color as FlagColor) : "yellow";
 
@@ -82,7 +86,7 @@ function FlagCard({ flag }: { flag: ParsedFile }) {
   const nextColor = FLAG_COLORS[(FLAG_COLORS.indexOf(color) + 1) % FLAG_COLORS.length];
 
   return (
-    <div className={`flag flag-${color}`}>
+    <div className={`flag flag-${color}${isJolly(flag.body) ? " flag-jolly" : ""}`}>
       {editing ? (
         <FlagEditor
           initial={flag.body}
@@ -93,7 +97,7 @@ function FlagCard({ flag }: { flag: ParsedFile }) {
           onCancel={() => setEditing(false)}
         />
       ) : (
-        <button className="flag-text" onClick={() => setEditing(true)} title="Click to edit">
+        <button className="flag-text" onClick={() => setEditing(true)} title={isJolly(flag.body) ? "The Gentleman Pirate approves. Click to edit" : "Click to edit"}>
           {flag.body}
         </button>
       )}
@@ -109,7 +113,7 @@ function FlagCard({ flag }: { flag: ParsedFile }) {
           className="flag-btn flag-lower"
           onClick={async () => {
             await update({ lowered: true });
-            toast("Flag lowered");
+            toast(isJolly(flag.body) ? "Flag lowered. The Revenge sails on." : "Flag lowered");
           }}
           title="Done: lower this flag"
         >
@@ -122,7 +126,7 @@ function FlagCard({ flag }: { flag: ParsedFile }) {
 
 /** Sticky notes that stay pinned until lowered. */
 export function FlagBoard({ compact = false }: { compact?: boolean }) {
-  const { hold, bump, reportError, focus } = useHold();
+  const { hold, bump, reportError, toast, focus } = useHold();
   const [adding, setAdding] = useState(false);
   const flags = hold.flags(focus, getSpace());
 
@@ -131,6 +135,7 @@ export function FlagBoard({ compact = false }: { compact?: boolean }) {
     try {
       await hold.hoistFlag(text, "yellow", focus, getSpace());
       bump();
+      if (isJolly(text)) toast(JOLLY_HOIST);
     } catch (e) {
       reportError(e);
     }

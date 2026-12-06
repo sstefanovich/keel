@@ -9,6 +9,7 @@ import { ListsView } from "./ui/views/ListsView";
 import { RecipesView } from "./ui/views/RecipesView";
 import { BooksView } from "./ui/views/BooksView";
 import { WaypointsView } from "./ui/views/WaypointsView";
+import { isJolly, JOLLY_HOIST } from "./ui/FlagBoard";
 import { formatShort, today } from "./core/dates";
 import { Hold } from "./core/hold";
 import { basename } from "./core/parse";
@@ -214,7 +215,7 @@ function Shell() {
         message = "Sent to Claude";
       } else if (c.kind === "flag") {
         await hold.hoistFlag(c.line, "yellow", space === "work" ? focus : undefined, space);
-        message = `Flag hoisted${onDay}`;
+        message = isJolly(c.line) ? JOLLY_HOIST : `Flag hoisted${onDay}`;
       } else if (c.kind === "list") {
         const n = await hold.addToList(c.list!.name, c.list!.items);
         message = n ? `Added ${n} to ${c.list!.name}` : `Already on ${c.list!.name}`;
