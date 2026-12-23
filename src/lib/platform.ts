@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HoldFs, MemoryFs } from "../core/fs";
+import { ProductInfo, parseProduct } from "../core/products";
 
 /** True inside the Tauri shell; false when the UI runs in a plain browser via `npm run dev`. */
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -289,6 +290,13 @@ export interface BookHit {
 export async function bookSearch(query: string): Promise<BookHit[]> {
   if (!isTauri) throw new Error("Book lookup works in the desktop app");
   return invoke<BookHit[]>("book_search", { query });
+}
+
+/** What a product barcode is (Open Food Facts, then UPCitemdb); undefined when neither knows it. */
+export async function productLookup(code: string): Promise<ProductInfo | undefined> {
+  if (!isTauri) throw new Error("Barcode lookup works in the desktop app");
+  const r = await invoke<{ source: string; body: string } | null>("product_lookup", { code });
+  return r ? parseProduct(code, r.source, r.body) : undefined;
 }
 
 export interface BrowserProfile {

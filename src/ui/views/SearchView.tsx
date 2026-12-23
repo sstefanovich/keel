@@ -19,6 +19,8 @@ const TYPES: Record<string, { label: string; kinds?: FileKind[]; space?: Space }
   flags: { label: "Flags", kinds: ["flag"] },
   recipes: { label: "Recipes", kinds: ["recipe"], space: "personal" },
   books: { label: "Books", kinds: ["book"], space: "personal" },
+  cellar: { label: "Cellar", kinds: ["cellar"], space: "personal" },
+  stores: { label: "Stores", kinds: ["stores"], space: "personal" },
   lists: { label: "Lists", kinds: ["list"], space: "personal" },
   waypoints: { label: "Waypoints", kinds: ["waypoints"] },
 };

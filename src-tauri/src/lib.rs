@@ -6,6 +6,7 @@ mod chat;
 mod history;
 mod hold;
 mod notify;
+mod products;
 mod pty;
 
 use tauri::menu::{Menu, MenuItem};
@@ -237,6 +238,7 @@ pub fn run() {
             attach::hold_image_url,
             attach::hold_fetch_image,
             books::book_search,
+            products::product_lookup,
             attach::link_title,
             attach::recipe_from_url,
             bookmarks::browser_bookmarks,

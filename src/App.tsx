@@ -8,6 +8,8 @@ import { getSpace, useSpace } from "./ui/space";
 import { ListsView } from "./ui/views/ListsView";
 import { RecipesView } from "./ui/views/RecipesView";
 import { BooksView } from "./ui/views/BooksView";
+import { CellarView } from "./ui/views/CellarView";
+import { StoresView } from "./ui/views/StoresView";
 import { WaypointsView } from "./ui/views/WaypointsView";
 import { isJolly, JOLLY_HOIST } from "./ui/FlagBoard";
 import { formatShort, today } from "./core/dates";
@@ -571,6 +573,8 @@ function Shell() {
             {view.kind === "lists" && <ListsView />}
             {view.kind === "recipes" && <RecipesView initial={view.q} />}
             {view.kind === "books" && <BooksView initial={view.q} />}
+            {view.kind === "cellar" && <CellarView initial={view.q} />}
+            {view.kind === "stores" && <StoresView />}
             {view.kind === "waypoints" && <WaypointsView key={`${view.q ?? ""}|${view.tag ?? ""}`} initial={view.q} initialTag={view.tag} />}
           </div>
           {claude && termMounted && <ClaudePanel open={termOpen} onClose={() => setTermOpen(false)} />}

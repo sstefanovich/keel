@@ -7,7 +7,7 @@ import { useHold } from "./HoldContext";
 import { useSpace } from "./space";
 import { mentionAt, workTargets } from "./workTargets";
 
-function useEscape(onClose: () => void) {
+export function useEscape(onClose: () => void) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", h);
