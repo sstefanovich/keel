@@ -1374,7 +1374,9 @@ export class Hold {
     const oldBase = basename(path);
     // meetings keep their date prefix
     const datePrefix = f.kind === "meeting" ? oldBase.match(/^\d{4}-\d{2}-\d{2} /)?.[0] ?? "" : "";
-    const newBase = safeFileName(datePrefix && !newTitle.startsWith(datePrefix.trim()) ? `${datePrefix}${newTitle}` : newTitle);
+    // Cellar files are named "Title (Maker)", so two wines called "Reserve" don't collide
+    const maker = f.kind === "cellar" && typeof f.frontmatter.maker === "string" ? f.frontmatter.maker.trim() : "";
+    const newBase = safeFileName(datePrefix && !newTitle.startsWith(datePrefix.trim()) ? `${datePrefix}${newTitle}` : maker ? `${newTitle} (${maker})` : newTitle);
     const sameName = newBase === oldBase;
     const to = sameName ? path : await this.freePath(dir, newBase);
     const displayOld = f.title;

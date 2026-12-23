@@ -2204,3 +2204,15 @@ button.link:hover:not(:disabled) {
   align-items: center;
   gap: 6px;
 }
+.cellar-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cellar-title .icon-btn {
+  opacity: 0.5;
+}
+.cellar-title:hover .icon-btn,
+.cellar-title .icon-btn:focus-visible {
+  opacity: 1;
+}
