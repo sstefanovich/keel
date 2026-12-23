@@ -54,6 +54,20 @@ describe("cellar", () => {
     expect(hold.cellarByBarcode("999")).toBeUndefined();
   });
 
+  it("renaming changes the title and heading, and the file keeps its maker", async () => {
+    const hold = await makeHold();
+    const path = await hold.createCellar({ title: "Monarc", category: "coffee", maker: "Onyx", rating: 4 });
+    const to = await hold.renameFile(path, "Monarch");
+    expect(to).toBe("personal/cellar/Monarch (Onyx).md");
+    expect(hold.get(path)).toBeUndefined();
+    const f = hold.get(to)!;
+    expect(f.title).toBe("Monarch");
+    expect(f.frontmatter).toMatchObject({ title: "Monarch", maker: "Onyx", rating: 4 });
+    expect(f.content).toContain("# Monarch\n");
+    const plain = await hold.createCellar({ title: "Mystery", category: "tea" });
+    expect(await hold.renameFile(plain, "Genmaicha")).toBe("personal/cellar/Genmaicha.md");
+  });
+
   it("most recently tried comes first", async () => {
     const hold = await makeHold();
     const a = await hold.createCellar({ title: "A", category: "wine", date: "2026-01-01" });

@@ -1,4 +1,4 @@
-import { Camera, NotebookPen, Trash2 } from "lucide-react";
+import { Camera, NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CELLAR_CATEGORIES, cellarCategory } from "../../core/cellar";
 import { isTauri, openUrl } from "../../lib/platform";
@@ -87,7 +87,29 @@ export function CellarItemView({ path }: { path: string }) {
         </div>
         <div className="book-hero-text">
           <p className="cellar-kind muted small">{cat.label}</p>
-          <h1>{file.title}</h1>
+          <h1 className="cellar-title">
+            {file.title}
+            <button
+              className="ghost small icon-btn"
+              title="Rename"
+              aria-label={`Rename ${file.title}`}
+              onClick={() =>
+                nav.prompt({
+                  title: "Rename",
+                  label: "Name",
+                  initial: file.title,
+                  submitLabel: "Rename",
+                  onSubmit: async (v) => {
+                    if (v === file.title) return;
+                    await edit(() => hold.renameFile(path, v));
+                    toast(`Renamed to “${v}”`);
+                  },
+                })
+              }
+            >
+              <Pencil size={15} />
+            </button>
+          </h1>
           {typeof fm.maker === "string" && fm.maker && <p className="book-hero-author">{fm.maker}</p>}
 
           <div className="book-fields">
