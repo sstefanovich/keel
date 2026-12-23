@@ -2,7 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { ISODate, isISODate } from "./dates";
 import { RemindRule, parseRemind } from "./schedule";
 
-export type FileKind = "log" | "meeting" | "note" | "client" | "project" | "flag" | "reminders" | "template" | "list" | "recipe" | "book" | "waypoints";
+export type FileKind = "log" | "meeting" | "note" | "client" | "project" | "flag" | "reminders" | "template" | "list" | "recipe" | "book" | "cellar" | "stores" | "waypoints";
 
 /** Work (everything at the top of the hold) or personal (everything under personal/). */
 export type Space = "work" | "personal";
@@ -159,6 +159,8 @@ export function kindOf(path: string): FileKind {
     if (p.startsWith("lists/")) return "list";
     if (p.startsWith("recipes/")) return "recipe";
     if (p.startsWith("books/")) return "book";
+    if (p.startsWith("cellar/")) return "cellar";
+    if (p.startsWith("stores/")) return "stores";
     if (p.startsWith("bookmarks/")) return "waypoints";
     if (p === "reminders.md") return "reminders";
     return "note";

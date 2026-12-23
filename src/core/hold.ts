@@ -1,3 +1,17 @@
+import {
+  StockItem,
+  StockLine,
+  VENDORS_HEADING,
+  Vendor,
+  Verdict,
+  cellarCategory,
+  formatStockLine,
+  insertStockLine,
+  newStoresFile,
+  parseStores,
+  stockKey,
+  verdictOf,
+} from "./cellar";
 import { CLAUDE_GUIDE, PREVIOUS_GUIDES } from "./claudeGuide";
 import { MEAL_PLAN_SKILL, STATUS_REPORT_SKILL, TIMECARD_SKILL } from "./claudeSkills";
 import { cookedDates, withCooked, withoutCooked } from "./cooked";
@@ -629,6 +643,176 @@ export class Hold {
       started: status === "to-read" ? undefined : has("started") ? String(f.frontmatter.started) : date,
       finished: status === "read" ? (has("finished") ? String(f.frontmatter.finished) : date) : undefined,
     });
+  }
+
+  // ---------- personal: the Cellar (coffee, wine, … you've tried) ----------
+
+  /** Everything in the Cellar, most recently tried (or added) first. */
+  cellar(): ParsedFile[] {
+    const when = (f: ParsedFile) => String(f.frontmatter.tried ?? f.frontmatter.added ?? "");
+    return this.all()
+      .filter((f) => f.kind === "cellar")
+      .sort((a, b) => when(b).localeCompare(when(a)) || a.title.localeCompare(b.title));
+  }
+
+  /** An entry already in the Cellar with this name (and maker, when both say one). */
+  findCellar(title: string, maker?: string): ParsedFile | undefined {
+    const m = maker ? stockKey(maker) : "";
+    return this.cellar().find((f) => stockKey(f.title) === stockKey(title) && (!m || !f.frontmatter.maker || stockKey(String(f.frontmatter.maker)) === m));
+  }
+
+  /**
+   * A Cellar entry: what it is (`category`), who made it, the category's own fields, then a
+   * `## Notes` section for dated tasting notes.
+   */
+  async createCellar(c: {
+    title: string;
+    category: string;
+    maker?: string;
+    fields?: Record<string, string>;
+    rating?: number;
+    again?: Verdict;
+    /** Hold path or web link of a picture */
+    image?: string;
+    /** The product barcode (kept as text: leading zeros matter) */
+    barcode?: string;
+    date?: ISODate;
+  }): Promise<string> {
+    const path = await this.freePath(`${PERSONAL}cellar`, c.maker ? `${c.title} (${c.maker})` : c.title);
+    const cat = cellarCategory(c.category);
+    const fm = ["---", `title: ${yamlScalar(c.title.trim())}`, `category: ${cat.key}`];
+    if (c.maker?.trim()) fm.push(`maker: ${yamlScalar(c.maker.trim())}`);
+    for (const [k, v] of Object.entries(c.fields ?? {})) if (v?.trim()) fm.push(`${k}: ${yamlScalar(v.trim())}`);
+    if (c.rating) fm.push(`rating: ${Math.max(1, Math.min(5, Math.round(c.rating)))}`);
+    if (c.again) fm.push(`again: ${c.again}`);
+    if (c.image) fm.push(`image: ${yamlScalar(c.image)}`);
+    if (c.barcode) fm.push(`barcode: ${JSON.stringify(c.barcode)}`);
+    fm.push(`added: ${c.date ?? todayISO()}`, "---");
+    await this.save(path, [...fm, `# ${c.title.trim()}`, "", "## Notes", ""].join("\n"));
+    return path;
+  }
+
+  /** The Cellar entry with this barcode, if you've had it before. */
+  cellarByBarcode(code: string): ParsedFile | undefined {
+    const want = code.replace(/\D/g, "").replace(/^0+/, "");
+    return want ? this.cellar().find((f) => String(f.frontmatter.barcode ?? "").replace(/\D/g, "").replace(/^0+/, "") === want) : undefined;
+  }
+
+  /** Would you buy it again (frontmatter `again:`)? */
+  verdict(f: ParsedFile): Verdict | undefined {
+    return verdictOf(f.frontmatter.again);
+  }
+
+  /** Add a dated tasting note and stamp `tried` with that day. */
+  async addTasting(path: string, text: string, date: ISODate = todayISO()): Promise<void> {
+    await this.addDatedNote(path, text, date);
+    const f = this.get(path);
+    if (f && String(f.frontmatter.tried ?? "") < date) await this.updateFrontmatter(path, { tried: date });
+  }
+
+  // ---------- personal: the Stores (spices and other things to keep in stock) ----------
+
+  /** Stores files: Spices first, then the rest (Baking, Oils, …) by name. */
+  stores(): ParsedFile[] {
+    const spices = (f: ParsedFile) => (f.title.toLowerCase() === "spices" ? 0 : 1);
+    return this.all()
+      .filter((f) => f.kind === "stores")
+      .sort((a, b) => spices(a) - spices(b) || a.title.localeCompare(b.title));
+  }
+
+  storesPath(name: string): string {
+    return `${PERSONAL}stores/${safeFileName(name) || "Stores"}.md`;
+  }
+
+  async createStores(name: string): Promise<string> {
+    const path = this.storesPath(name);
+    if (!(await this.fs.exists(path))) await this.save(path, newStoresFile(name));
+    return path;
+  }
+
+  /** What's in one stores file. */
+  stockOf(f: ParsedFile): StockLine[] {
+    return parseStores(f.content).items;
+  }
+
+  /** Every vendor named under "## Vendors" in any stores file, by name (lower case). */
+  vendors(): Map<string, Vendor> {
+    const out = new Map<string, Vendor>();
+    for (const f of this.stores()) {
+      for (const v of parseStores(f.content).vendors) {
+        const had = out.get(v.name.toLowerCase());
+        if (!had || (!had.url && v.url)) out.set(v.name.toLowerCase(), v);
+      }
+    }
+    return out;
+  }
+
+  /** Add something to a stores file (made if needed). Returns false when it's already there. */
+  async addStock(name: string, item: StockItem, group?: string): Promise<boolean> {
+    const path = await this.createStores(name);
+    const content = await this.fs.read(path);
+    if (parseStores(content).items.some((x) => stockKey(x.name) === stockKey(item.name))) return false;
+    await this.save(path, insertStockLine(content, item, group));
+    return true;
+  }
+
+  /** Change one item (its status, vendor, name or link). */
+  async updateStock(path: string, item: StockLine, change: Partial<StockItem>): Promise<void> {
+    await this.editLines(path, (lines) => {
+      if (lines[item.line] !== item.raw) throw new Error("That list changed; try again.");
+      const { name, link, status, vendor } = { ...item, ...change };
+      lines[item.line] = formatStockLine({ name, link: link || undefined, status, vendor: vendor || undefined });
+    });
+  }
+
+  async removeStock(path: string, item: StockLine): Promise<void> {
+    await this.editLines(path, (lines) => {
+      if (lines[item.line] !== item.raw) throw new Error("That list changed; try again.");
+      lines.splice(item.line, 1);
+    });
+  }
+
+  /** What's low or out, in every stores file. */
+  restock(): { file: ParsedFile; item: StockLine }[] {
+    return this.stores().flatMap((file) => this.stockOf(file).filter((i) => i.status !== "stocked").map((item) => ({ file, item })));
+  }
+
+  /** Mark these items stocked again (the order came). Returns how many changed. */
+  async markStocked(items: { file: ParsedFile; item: StockLine }[]): Promise<number> {
+    let n = 0;
+    const byFile = new Map<string, StockLine[]>();
+    for (const { file, item } of items) byFile.set(file.path, [...(byFile.get(file.path) ?? []), item]);
+    for (const [path, list] of byFile) {
+      await this.editLines(path, (lines) => {
+        for (const item of list) {
+          if (lines[item.line] !== item.raw) continue;
+          lines[item.line] = formatStockLine({ ...item, status: "stocked" });
+          n++;
+        }
+      });
+    }
+    return n;
+  }
+
+  /** Add or update a vendor (and its reorder link) under "## Vendors" in a stores file. */
+  async setVendor(path: string, name: string, url?: string): Promise<void> {
+    const n = name.replace(/\s+/g, " ").trim();
+    if (!n) return;
+    const line = url?.trim() ? `- [${n}](${url.trim()})` : `- ${n}`;
+    const content = await this.fs.read(path);
+    const lines = content.split(/\r?\n/);
+    const start = lines.findIndex((l) => new RegExp(`^#{2,6}\\s+${VENDORS_HEADING}\\s*$`, "i").test(l));
+    if (start !== -1) {
+      for (let i = start + 1; i < lines.length && !/^#{1,6}\s/.test(lines[i]); i++) {
+        const v = parseStores(`## ${VENDORS_HEADING}\n${lines[i]}`).vendors[0];
+        if (v && v.name.toLowerCase() === n.toLowerCase()) {
+          lines[i] = line;
+          await this.save(path, lines.join(content.includes("\r\n") ? "\r\n" : "\n"));
+          return;
+        }
+      }
+    }
+    await this.appendTo(path, VENDORS_HEADING, line);
   }
 
   // ---------- waypoints (bookmarks), in either space ----------
@@ -1265,7 +1449,7 @@ export class Hold {
   /** Tasks (in one space, or both). List items and recipe and book lines are checklists, not tasks. */
   tasks(space?: Space): Task[] {
     return this.all()
-      .filter((f) => f.kind !== "template" && f.kind !== "list" && f.kind !== "recipe" && f.kind !== "book" && f.kind !== "waypoints" && (!space || spaceOf(f.path) === space))
+      .filter((f) => f.kind !== "template" && f.kind !== "list" && f.kind !== "recipe" && f.kind !== "book" && f.kind !== "cellar" && f.kind !== "stores" && f.kind !== "waypoints" && (!space || spaceOf(f.path) === space))
       .flatMap((f) => f.tasks);
   }
 

@@ -16,6 +16,8 @@ import {
   LucideIcon,
   NotebookPen,
   NotepadText,
+  Package,
+  Wine,
   Search,
   Send,
   Settings,
@@ -41,6 +43,8 @@ export const VIEW_ICONS: Record<Exclude<View["kind"], "file">, LucideIcon> = {
   lists: ShoppingCart,
   recipes: ChefHat,
   books: BookOpen,
+  cellar: Wine,
+  stores: Package,
   waypoints: MapPin,
 };
 
@@ -58,6 +62,8 @@ export const VIEW_TITLES: Record<Exclude<View["kind"], "file">, string> = {
   lists: "Lists",
   recipes: "Recipes",
   books: "Books",
+  cellar: "Cellar",
+  stores: "Stores",
   waypoints: "Waypoints",
 };
 
@@ -73,6 +79,8 @@ export const FILE_ICONS: Record<FileKind, LucideIcon> = {
   list: ShoppingCart,
   recipe: ChefHat,
   book: BookOpen,
+  cellar: Wine,
+  stores: Package,
   waypoints: MapPin,
 };
 

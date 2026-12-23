@@ -1,6 +1,8 @@
 import {
   Bell,
   BookOpen,
+  Package,
+  Wine,
   MapPin,
   Briefcase,
   ChefHat,
@@ -138,6 +140,8 @@ export function Sidebar({ onResize }: { onResize: (width: number) => void }) {
   const agenda = hold.agenda(t, 14, focus, space);
   const listCount = personal ? hold.lists().reduce((n, l) => n + l.tasks.filter((x) => x.status === "open").length, 0) : 0;
   const readingCount = personal ? hold.books().filter((b) => hold.bookStatus(b) === "reading").length : 0;
+  const restock = personal ? hold.restock() : [];
+  const outCount = restock.filter((r) => r.item.status === "out").length;
 
   const switchTo = (s: Space) => {
     if (s === space) return;
@@ -288,6 +292,8 @@ export function Sidebar({ onResize }: { onResize: (width: number) => void }) {
             {item(ShoppingCart, "Lists", v.kind === "lists", (o) => nav.go({ kind: "lists" }, o), { badge: listCount })}
             {item(ChefHat, "Recipes", v.kind === "recipes", (o) => nav.go({ kind: "recipes" }, o))}
             {item(BookOpen, "Books", v.kind === "books", (o) => nav.go({ kind: "books" }, o), { badge: readingCount, hint: readingCount ? `Reading ${readingCount}` : undefined })}
+            {item(Wine, "Cellar", v.kind === "cellar", (o) => nav.go({ kind: "cellar" }, o))}
+            {item(Package, "Stores", v.kind === "stores", (o) => nav.go({ kind: "stores" }, o), { badge: restock.length, alert: outCount > 0, hint: restock.length ? `${restock.length} to reorder${outCount ? `, ${outCount} out` : ""}` : undefined })}
             {item(MapPin, "Waypoints", v.kind === "waypoints", (o) => nav.go({ kind: "waypoints" }, o))}
           </>
         ) : (

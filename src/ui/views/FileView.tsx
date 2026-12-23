@@ -23,6 +23,7 @@ import { useNav } from "../nav";
 import { ChartView } from "./ChartView";
 import { RecipeView } from "./RecipeView";
 import { BookView } from "./BookView";
+import { CellarItemView } from "./CellarItemView";
 
 export function FileView({ path, line }: { path: string; line?: number }) {
   const { hold, bump, reportError, toast } = useHold();
@@ -51,9 +52,10 @@ export function FileView({ path, line }: { path: string; line?: number }) {
   }, []);
   const isRecipe = file?.kind === "recipe";
   const isBook = file?.kind === "book";
+  const isCellar = file?.kind === "cellar";
   // charts, recipes and books open on their laid-out view unless we're jumping to a specific line
-  const viewMode = hasChart ? "chart" : isRecipe ? "recipe" : isBook ? "book" : null;
-  const [mode, setMode] = useState<"chart" | "recipe" | "book" | "edit">(viewMode && line == null ? viewMode : "edit");
+  const viewMode = hasChart ? "chart" : isRecipe ? "recipe" : isBook ? "book" : isCellar ? "cellar" : null;
+  const [mode, setMode] = useState<"chart" | "recipe" | "book" | "cellar" | "edit">(viewMode && line == null ? viewMode : "edit");
   useEffect(() => setMode(viewMode && line == null ? viewMode : "edit"), [path, viewMode, line]);
   const rate = async (s: number) => {
     try {
@@ -149,7 +151,7 @@ export function FileView({ path, line }: { path: string; line?: number }) {
         {viewMode && (
           <div className="seg" role="tablist">
             <button role="tab" aria-selected={mode === viewMode} className={mode === viewMode ? "on" : ""} onClick={() => setMode(viewMode)}>
-              {viewMode === "chart" ? "Chart" : viewMode === "book" ? "Book" : "Recipe"}
+              {viewMode === "chart" ? "Chart" : viewMode === "book" ? "Book" : viewMode === "cellar" ? "Tasting" : "Recipe"}
             </button>
             <button role="tab" aria-selected={mode === "edit"} className={mode === "edit" ? "on" : ""} onClick={() => setMode("edit")}>
               Edit
@@ -239,6 +241,8 @@ export function FileView({ path, line }: { path: string; line?: number }) {
               <ChartView path={path} />
             ) : mode === "recipe" && isRecipe ? (
               <RecipeView path={path} onRate={rate} factor={factor} onFactor={setFactor} />
+            ) : mode === "cellar" && isCellar ? (
+              <CellarItemView path={path} />
             ) : mode === "book" && isBook ? (
               <BookView path={path} />
             ) : (
