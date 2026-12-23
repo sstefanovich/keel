@@ -112,7 +112,7 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 | \`personal/notes/Meal preferences.md\` | Who's eating, allergies and dislikes, which nights to plan, the weeknight time limit, staples |
 | \`personal/recipes/<Title>.md\` | Recipes: frontmatter \`title\`, \`source\` (link), \`servings\`, \`time\`, \`image\` (hold path or link, also shown as \`![](…)\` under the title), \`rating\` (1–5), \`collections\` (a list such as \`[Desserts, Thanksgiving 2026]\`), \`cooked\` (the days it was made, a list of dates such as \`[2026-11-02, 2026-11-20]\`); sections \`## Ingredients\` (bullets), \`## Method\` (numbered), \`## Notes\` (dated lines: \`- YYYY-MM-DD: …\`) |
 | \`personal/books/<Title>.md\` | Books: frontmatter \`title\`, \`author\`, \`year\`, \`pages\`, \`isbn\`, \`cover\` (hold path or link, also \`![](…)\` under the title), \`link\`, \`status\` (\`to-read\` / \`reading\` / \`read\`), \`started\` and \`finished\` (dates), \`rating\` (1–5), \`copy\` (\`bought\` / \`library\` / \`borrowed\` / \`gift\`), \`collections\` (shelves, a list), \`added\`; a \`## Notes\` section (dated lines) |
-| \`personal/cellar/<Name>.md\` | The Cellar, things tasted: frontmatter \`title\`, \`category\` (\`coffee\` / \`wine\` / \`tea\` / \`beer\` / \`spirits\` / \`other\`), \`maker\` (roaster, producer, brewery…), the category's own fields (coffee: \`origin\`, \`process\`, \`roast\`, \`brew\`; wine: \`style\`, \`grape\`, \`region\`, \`vintage\`; tea: \`type\`, \`origin\`; beer: \`style\`, \`abv\`; spirits: \`type\`, \`age\`, \`region\`), \`rating\` (1–5), \`again\` (buy again: \`yes\` / \`maybe\` / \`no\`), \`where\`, \`price\`, \`image\`, \`barcode\` (quoted), \`added\`, \`tried\` (last tasted); a \`## Notes\` section of dated tasting notes |
+| \`personal/cellar/<Name>.md\` | The Cellar, things tasted: frontmatter \`title\`, \`category\` (\`coffee\` / \`wine\` / \`tea\` / \`beer\` / \`spirits\` / \`other\`), \`maker\` (roaster, producer, brewery…), the category's own fields (coffee: \`origin\`, \`process\`, \`roast\`, \`variety\`, \`brew\`; wine: \`style\`, \`grape\`, \`region\`, \`vintage\`; tea: \`type\`, \`origin\`; beer: \`style\`, \`abv\`; spirits: \`type\`, \`age\`, \`region\`), \`rating\` (1–5), \`again\` (buy again: \`yes\` / \`maybe\` / \`no\`), \`where\`, \`price\`, \`image\`, \`barcode\` (quoted), \`link\` (the shop's page), \`added\`, \`tried\` (last tasted); a \`## Notes\` section of dated tasting notes, then \`## From the seller\` (the shop's description) when it came from a link |
 | \`personal/stores/<Section>.md\` | The Stores (\`Spices.md\`, …): \`- Name · low · Vendor\` lines, where the middle is \`low\` or \`out\` (left out when stocked), the vendor is optional and the name may be a \`[Name](reorder link)\`; \`## Other headings\` group items; a \`## Vendors\` section lists \`- [Shop](https://…)\` |
 
 - **"Add X to the shopping list"** → \`personal/lists/Shopping.md\`: append \`- [ ] X\` unless it's already there unticked.
@@ -126,6 +126,12 @@ Never put work in \`personal/\` or personal things at the top level, and never l
 - **"What should we buy again?"** → Cellar entries with \`again: yes\`, best rated first.
 - **"We're out of / low on X"** → its line in \`personal/stores/\`: set \`out\` or \`low\` (add the line to the right section if it's missing). **"What do I need to order?"** → every \`low\` / \`out\` line, grouped by vendor with the vendor's link.
 `;
+
+/** The guide before Cellar entries could come from a shop's link (and coffee had a variety). */
+const BEFORE_CELLAR_LINKS = CLAUDE_GUIDE.replace("`roast`, `variety`, `brew`;", "`roast`, `brew`;").replace(
+  "`barcode` (quoted), `link` (the shop's page), `added`, `tried` (last tasted); a `## Notes` section of dated tasting notes, then `## From the seller` (the shop's description) when it came from a link |",
+  "`barcode` (quoted), `added`, `tried` (last tasted); a `## Notes` section of dated tasting notes |",
+);
 
 /** The guide before the Cellar and the Stores. */
 const BEFORE_CELLAR = CLAUDE_GUIDE.replace(/\| `personal\/cellar\/<Name>\.md` \|.*\n/, "")
@@ -166,6 +172,8 @@ const BEFORE_PERSONAL_REMINDERS = BEFORE_BOOKS.replace(/\| `personal\/reminders\
 
 /** Earlier versions of the guide: a CLAUDE.md still exactly like one of these is replaced with the current one. */
 export const PREVIOUS_GUIDES: string[] = [
+  // before Cellar entries from a link
+  BEFORE_CELLAR_LINKS,
   // before the Cellar and the Stores
   BEFORE_CELLAR,
   // before Waypoints (bookmarks)

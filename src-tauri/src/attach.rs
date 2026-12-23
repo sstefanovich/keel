@@ -318,6 +318,56 @@ pub async fn recipe_from_url(url: String) -> Result<RecipeInfo, String> {
     Ok(recipe_from_html(&html))
 }
 
+// ---------- product pages (the Cellar's "add from a link") ----------
+
+#[derive(serde::Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductPage {
+    /// The page as sent (the page reads its JSON-LD and meta tags)
+    html: String,
+    /// A Shopify shop's own JSON for the product ("/products/x.json"), when the page is one
+    shopify: Option<String>,
+}
+
+/// "https://shop/products/monarch?variant=1#x" → "https://shop/products/monarch.json"
+pub fn shopify_json_url(url: &str) -> Option<String> {
+    let mut u = reqwest::Url::parse(url).ok()?;
+    let path = u.path().trim_end_matches('/').to_string();
+    if !path.contains("/products/") || path.ends_with(".json") {
+        return None;
+    }
+    u.set_query(None);
+    u.set_fragment(None);
+    u.set_path(&format!("{path}.json"));
+    Some(u.to_string())
+}
+
+/// Fetch a product page (and, for a Shopify shop, its product JSON).
+#[tauri::command]
+pub async fn product_page(url: String) -> Result<ProductPage, String> {
+    let html = fetch_html(&url, 15, 4 * 1024 * 1024).await.ok_or("Couldn't open that page (is it a public shop page?)")?;
+    let mut shopify = None;
+    if html.to_ascii_lowercase().contains("shopify") {
+        if let Some(json_url) = shopify_json_url(&url) {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Keel")
+                .build()
+                .map_err(|e| e.to_string())?;
+            if let Ok(res) = client.get(&json_url).header(reqwest::header::ACCEPT, "application/json").send().await {
+                if res.status().is_success() {
+                    if let Ok(body) = res.bytes().await {
+                        if body.len() <= 2 * 1024 * 1024 && body.first() == Some(&b'{') {
+                            shopify = Some(String::from_utf8_lossy(&body).into_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(ProductPage { html, shopify })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +405,13 @@ mod tests {
         assert_eq!(image_ext("image/jpeg; charset=binary"), Some("jpg"));
         assert_eq!(image_ext("IMAGE/WEBP"), Some("webp"));
         assert_eq!(image_ext("text/html"), None);
+    }
+
+    #[test]
+    fn shopify_product_json() {
+        assert_eq!(shopify_json_url("https://onyx.test/products/monarch?variant=12#top").as_deref(), Some("https://onyx.test/products/monarch.json"));
+        assert_eq!(shopify_json_url("https://shop.test/collections/coffee/products/kochere/").as_deref(), Some("https://shop.test/collections/coffee/products/kochere.json"));
+        assert_eq!(shopify_json_url("https://wine.test/item/123"), None);
     }
 
     #[test]
@@ -400,6 +457,35 @@ mod live {
                     r.ingredients.first(),
                     &r.steps[..r.steps.len().min(4)]
                 ),
+                Err(e) => println!("{url}\n  error: {e}"),
+            }
+        }
+    }
+
+    /// Real network: `cargo test -- --ignored live_product --nocapture`. With KEEL_DUMP set to a
+    /// folder, each page (and its Shopify JSON) is saved there for the page parser's tests.
+    #[test]
+    #[ignore]
+    fn live_product_pages() {
+        let dump = std::env::var("KEEL_DUMP").ok();
+        for (i, url) in [
+            "https://onyxcoffeelab.com/products/monarch",
+            "https://www.intelligentsia.com/products/black-cat-classic-espresso",
+            "https://www.vivino.com/US/en/meiomi-pinot-noir/w/1137569",
+        ]
+        .iter()
+        .enumerate()
+        {
+            match tauri::async_runtime::block_on(super::product_page(url.to_string())) {
+                Ok(p) => {
+                    println!("{url}\n  html={} title={:?} shopify={:?}", p.html.len(), super::title_of(&p.html), p.shopify.as_ref().map(|s| s.len()));
+                    if let Some(d) = &dump {
+                        let _ = std::fs::write(format!("{d}/page{i}.html"), &p.html);
+                        if let Some(s) = &p.shopify {
+                            let _ = std::fs::write(format!("{d}/page{i}.json"), s);
+                        }
+                    }
+                }
                 Err(e) => println!("{url}\n  error: {e}"),
             }
         }

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HoldFs, MemoryFs } from "../core/fs";
+import { PageProduct, parseProductPage } from "../core/productPage";
 import { ProductInfo, parseProduct } from "../core/products";
 
 /** True inside the Tauri shell; false when the UI runs in a plain browser via `npm run dev`. */
@@ -297,6 +298,13 @@ export async function productLookup(code: string): Promise<ProductInfo | undefin
   if (!isTauri) throw new Error("Barcode lookup works in the desktop app");
   const r = await invoke<{ source: string; body: string } | null>("product_lookup", { code });
   return r ? parseProduct(code, r.source, r.body) : undefined;
+}
+
+/** What a shop's product page says about a coffee, wine, … */
+export async function productFromUrl(url: string): Promise<PageProduct> {
+  if (!isTauri) throw new Error("Reading shop pages works in the desktop app");
+  const r = await invoke<{ html: string; shopify: string | null }>("product_page", { url });
+  return parseProductPage(url, r.html, r.shopify);
 }
 
 export interface BrowserProfile {

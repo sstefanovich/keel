@@ -241,6 +241,7 @@ pub fn run() {
             products::product_lookup,
             attach::link_title,
             attach::recipe_from_url,
+            attach::product_page,
             bookmarks::browser_bookmarks,
         ])
         .run(tauri::generate_context!())
