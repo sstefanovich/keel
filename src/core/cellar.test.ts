@@ -68,6 +68,23 @@ describe("cellar", () => {
     expect(await hold.renameFile(plain, "Genmaicha")).toBe("personal/cellar/Genmaicha.md");
   });
 
+  it("an entry from a shop page keeps the link and the seller's words; filling in later only fills gaps", async () => {
+    const hold = await makeHold();
+    const path = await hold.createCellar({ title: "Monarch", category: "coffee", link: "https://onyx.test/products/monarch", about: "Rich and sweet." });
+    expect(hold.get(path)!.frontmatter.link).toBe("https://onyx.test/products/monarch");
+    expect(hold.get(path)!.content).toContain("## Notes\n\n## From the seller\nRich and sweet.\n");
+    await hold.addTasting(path, "Great in the press", "2026-12-23");
+    expect(hold.get(path)!.content).toContain("## Notes\n- 2026-12-23: Great in the press\n\n## From the seller\n");
+
+    const other = await hold.createCellar({ title: "Kochere", category: "coffee", fields: { roast: "Light" } });
+    const filled = await hold.fillCellar(other, { maker: "Stumptown", price: "$19.00", about: "Floral.", fields: { roast: "Medium", process: "Washed" } });
+    expect(filled).toEqual(["maker", "price", "process", "description"]);
+    const f = hold.get(other)!;
+    expect(f.frontmatter).toMatchObject({ maker: "Stumptown", price: "$19.00", roast: "Light", process: "Washed" });
+    expect(f.content).toContain("## From the seller\nFloral.");
+    expect(await hold.fillCellar(other, { about: "Again" })).toEqual([]);
+  });
+
   it("most recently tried comes first", async () => {
     const hold = await makeHold();
     const a = await hold.createCellar({ title: "A", category: "wine", date: "2026-01-01" });

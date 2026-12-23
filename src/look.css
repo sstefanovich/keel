@@ -2216,3 +2216,14 @@ button.link:hover:not(:disabled) {
 .cellar-title .icon-btn:focus-visible {
   opacity: 1;
 }
+.cellar-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cellar-link .icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -21,6 +21,7 @@ export const CELLAR_CATEGORIES: readonly CellarCategory[] = [
       ["origin", "Origin", "Ethiopia, Yirgacheffe"],
       ["process", "Process", "Washed"],
       ["roast", "Roast", "Light"],
+      ["variety", "Variety", "Gesha, Bourbon"],
       ["brew", "Brewed as", "Pour-over"],
     ],
   },
