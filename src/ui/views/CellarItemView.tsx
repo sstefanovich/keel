@@ -1,10 +1,10 @@
-import { Camera, NotebookPen, Pencil, Trash2 } from "lucide-react";
+import { Camera, Download, ExternalLink, Loader2, NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CELLAR_CATEGORIES, cellarCategory } from "../../core/cellar";
-import { isTauri, openUrl } from "../../lib/platform";
+import { isTauri, openUrl, productFromUrl } from "../../lib/platform";
 import { shortDate } from "../books";
 import { CameraModal } from "../Camera";
-import { cellarImage, keepPhoto } from "../cellar";
+import { cellarImage, isLink, keepPhoto, keepProductImage, pageAbout, pageFields } from "../cellar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { flushEditors } from "../editor/Editor";
 import { useHold } from "../HoldContext";
@@ -46,6 +46,7 @@ export function CellarItemView({ path }: { path: string }) {
   const file = hold.get(path);
   const [note, setNote] = useState("");
   const [camera, setCamera] = useState(false);
+  const [filling, setFilling] = useState(false);
   useEffect(() => setNote(""), [path]);
   if (!file) return null;
 
@@ -66,6 +67,23 @@ export function CellarItemView({ path }: { path: string }) {
     }
   };
   const set = (k: string) => (v: string) => edit(() => hold.updateFrontmatter(path, { [k]: v || undefined }));
+
+  // read the shop's page and fill in whatever is still empty
+  const fill = async (link: string) => {
+    setFilling(true);
+    try {
+      await flushEditors();
+      const p = await productFromUrl(link);
+      const image = cellarImage(file) ? undefined : await keepProductImage(dir, "cellar", file.title, p.image);
+      const filled = await hold.fillCellar(path, { maker: p.maker, image, price: p.price, where: p.where, about: pageAbout(p), fields: pageFields(p, cat.key) });
+      bump();
+      toast(filled.length ? `Filled in ${filled.join(", ")}` : "Nothing new on that page: everything it lists is already filled in");
+    } catch (e) {
+      reportError(e);
+    } finally {
+      setFilling(false);
+    }
+  };
 
   return (
     <article className="book-view cellar-view">
@@ -142,6 +160,23 @@ export function CellarItemView({ path }: { path: string }) {
 
             <span className="book-field-label">Price</span>
             <Field value={fm.price} label="Price" placeholder="$18" onSave={set("price")} />
+
+            <span className="book-field-label">Link</span>
+            <div className="cellar-link">
+              <Field value={fm.link} label="Link to the shop's page" placeholder="https://… (paste the shop's page)" onSave={set("link")} />
+              {typeof fm.link === "string" && isLink(fm.link) && (
+                <>
+                  <button className="ghost small icon-btn" onClick={() => void openUrl(String(fm.link)).catch(reportError)} title="Open the page" aria-label="Open the page">
+                    <ExternalLink size={13} />
+                  </button>
+                  {isTauri && (
+                    <button className="small icon-text" disabled={filling} onClick={() => void fill(String(fm.link))} title="Fill in the empty fields (and the seller's description) from this page">
+                      {filling ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <Download size={12} aria-hidden="true" />} Fill in from link
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
 
             {(!!fm.barcode || !!fm.tried) && (
               <>

@@ -1,11 +1,12 @@
-import { Beer, Coffee, Leaf, Loader2, LucideIcon, Martini, Package, Plus, ScanBarcode, Search, Wine, X } from "lucide-react";
+import { Beer, Coffee, Leaf, Link2, Loader2, LucideIcon, Martini, Package, Plus, ScanBarcode, Search, Wine, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CELLAR_CATEGORIES, VERDICTS, Verdict, cellarCategory } from "../../core/cellar";
 import { ParsedFile } from "../../core/parse";
 import { ProductInfo, nameWithoutBrand } from "../../core/products";
-import { isTauri, productLookup } from "../../lib/platform";
+import { PageProduct } from "../../core/productPage";
+import { isTauri, productFromUrl, productLookup } from "../../lib/platform";
 import { CameraModal } from "../Camera";
-import { cellarFacts, cellarImage, cellarMaker, keepProductImage } from "../cellar";
+import { cellarFacts, cellarImage, cellarMaker, isLink, keepProductImage, pageAbout, pageFields } from "../cellar";
 import { shortDate } from "../books";
 import { EmptyState } from "../EmptyState";
 import { useHold } from "../HoldContext";
@@ -218,9 +219,37 @@ function AddToCellar({ category }: { category: string }) {
   };
   // a scanned code nothing knew: kept for the entry typed in next
   const [foundCode, setFoundCode] = useState<string>();
+  // a shop page read from a pasted link
+  const [page, setPage] = useState<PageProduct & { link: string }>();
+  const [reading, setReading] = useState(false);
+
+  const readLink = async (link: string) => {
+    const url = link.trim();
+    const had = hold.cellar().find((f) => String(f.frontmatter.link ?? "") === url);
+    if (had) {
+      toast(`“${had.title}” is already in the cellar`);
+      setTitle("");
+      return nav.openFile(had.path);
+    }
+    setReading(true);
+    try {
+      const p = await productFromUrl(url);
+      setPage({ ...p, link: url });
+      setTitle(p.name && p.maker ? p.name.replace(new RegExp(`^${p.maker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+`, "i"), "") : (p.name ?? ""));
+      setMaker(p.maker ?? "");
+      if (p.kind !== "spice" && p.kind !== "other") setCat(p.kind);
+      if (!p.name) toast("Couldn't find the name on that page: type it in");
+    } catch (e) {
+      setTitle(url);
+      reportError(e);
+    } finally {
+      setReading(false);
+    }
+  };
 
   const add = async () => {
     if (!title.trim()) return;
+    if (isLink(title)) return readLink(title);
     const existing = hold.findCellar(title, maker || undefined);
     if (existing) {
       toast(`“${existing.title}” is already in the cellar`);
@@ -232,15 +261,22 @@ function AddToCellar({ category }: { category: string }) {
         title,
         category: cat,
         maker,
-        fields: found?.origin && c.fields.some(([k]) => k === "origin") ? { origin: found.origin } : undefined,
-        image: await keepProductImage(dir, "cellar", title, found?.image),
+        fields: page
+          ? { ...pageFields(page, cat), ...(page.price ? { price: page.price } : {}), ...(page.where ? { where: page.where } : {}) }
+          : found?.origin && c.fields.some(([k]) => k === "origin")
+            ? { origin: found.origin }
+            : undefined,
+        image: await keepProductImage(dir, "cellar", title, page?.image ?? found?.image),
         barcode: found?.barcode ?? foundCode,
+        link: page?.link,
+        about: page ? pageAbout(page) : undefined,
       });
       bump();
       setTitle("");
       setMaker("");
       setFound(undefined);
       setFoundCode(undefined);
+      setPage(undefined);
       nav.openFile(path);
     } catch (e) {
       reportError(e);
@@ -252,6 +288,7 @@ function AddToCellar({ category }: { category: string }) {
   const clear = () => {
     setFound(undefined);
     setFoundCode(undefined);
+    setPage(undefined);
     setTitle("");
     setMaker("");
   };
@@ -272,20 +309,41 @@ function AddToCellar({ category }: { category: string }) {
             </option>
           ))}
         </select>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={cat === "wine" ? "Name (e.g. Reserve Pinot Noir)" : cat === "coffee" ? "Name (e.g. Monarch)" : "Name"} aria-label="Name" />
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData("text");
+            if (isTauri && isLink(text) && !title.trim()) {
+              e.preventDefault();
+              setTitle(text.trim());
+              void readLink(text);
+            }
+          }}
+          placeholder={isTauri ? "Name, or paste a shop link" : cat === "wine" ? "Name (e.g. Reserve Pinot Noir)" : "Name"}
+          aria-label="Name, or a link to the shop's page"
+        />
         <input value={maker} onChange={(e) => setMaker(e.target.value)} placeholder={c.maker} aria-label={c.maker} />
-        <button type="submit" className="primary" disabled={!title.trim() || adding}>
-          {adding ? <Loader2 size={14} className="spin" aria-label="Adding" /> : <Plus size={14} aria-hidden="true" />} Add
+        <button type="submit" className="primary" disabled={!title.trim() || adding || reading}>
+          {adding || reading ? <Loader2 size={14} className="spin" aria-label={reading ? "Reading the page" : "Adding"} /> : isLink(title) ? <Link2 size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}{" "}
+          {reading ? "Reading…" : isLink(title) ? "Read page" : "Add"}
         </button>
         <button type="button" onClick={() => setScanning(true)} disabled={!isTauri} title={isTauri ? "Scan the barcode: see if you've had it, or fill this in from it" : "Scanning works in the desktop app"}>
           <ScanBarcode size={14} aria-hidden="true" /> Scan
         </button>
       </form>
-      {(found || foundCode) && (
+      {(found || foundCode || page) && (
         <div className="cellar-found">
-          {found?.image && <img src={found.image} alt="" />}
+          {(page?.image ?? found?.image) && <img src={page?.image ?? found?.image} alt="" />}
           <span>
-            {found ? (
+            {page ? (
+              <>
+                From <b>{page.where ?? "the page"}</b>
+                {page.price && <span className="muted"> · {page.price}</span>}
+                {Object.keys(pageFields(page, cat)).length > 0 && <span className="muted"> · {Object.values(pageFields(page, cat)).join(" · ")}</span>}
+                <span className="muted small">. Check the name and kind, then add it: the link, picture and the seller's description come too.</span>
+              </>
+            ) : found ? (
               <>
                 Found <b>{found.name}</b>
                 {found.brand && <> by {found.brand}</>}
@@ -296,7 +354,7 @@ function AddToCellar({ category }: { category: string }) {
               <span className="muted">Barcode {foundCode}: not found. Type a name and it'll be kept with this barcode.</span>
             )}
           </span>
-          <button className="ghost small icon-btn" onClick={clear} aria-label="Forget the scan" title="Forget the scan">
+          <button className="ghost small icon-btn" onClick={clear} aria-label="Start over" title="Start over">
             <X size={13} />
           </button>
         </div>

@@ -44,6 +44,9 @@ import {
 import { occursOn } from "./schedule";
 import { DEFAULT_REMINDERS, DEFAULT_TEMPLATES, OLD_TEMPLATES, WELCOME_NOTE, fillTemplate, safeFileName, slugify } from "./templates";
 
+/** The section of a Cellar note that keeps what the shop says about it. */
+export const SELLER_HEADING = "From the seller";
+
 export const FLAG_COLORS = ["yellow", "orange", "pink", "blue", "green", "purple"] as const;
 
 /** Where a book stands: on the to-read list, being read, or finished. */
@@ -676,6 +679,10 @@ export class Hold {
     image?: string;
     /** The product barcode (kept as text: leading zeros matter) */
     barcode?: string;
+    /** The shop's page for it */
+    link?: string;
+    /** What the seller says about it (kept under "## From the seller") */
+    about?: string;
     date?: ISODate;
   }): Promise<string> {
     const path = await this.freePath(`${PERSONAL}cellar`, c.maker ? `${c.title} (${c.maker})` : c.title);
@@ -687,9 +694,32 @@ export class Hold {
     if (c.again) fm.push(`again: ${c.again}`);
     if (c.image) fm.push(`image: ${yamlScalar(c.image)}`);
     if (c.barcode) fm.push(`barcode: ${JSON.stringify(c.barcode)}`);
+    if (c.link) fm.push(`link: ${yamlScalar(c.link)}`);
     fm.push(`added: ${c.date ?? todayISO()}`, "---");
-    await this.save(path, [...fm, `# ${c.title.trim()}`, "", "## Notes", ""].join("\n"));
+    const about = c.about?.trim() ? [`## ${SELLER_HEADING}`, c.about.trim(), ""] : [];
+    await this.save(path, [...fm, `# ${c.title.trim()}`, "", "## Notes", "", ...about].join("\n"));
     return path;
+  }
+
+  /**
+   * Fill in an entry from its shop page: only fields that are still empty, and the seller's
+   * description if the note doesn't have one yet. Returns the names of what was filled.
+   */
+  async fillCellar(path: string, from: { link?: string; maker?: string; image?: string; price?: string; where?: string; about?: string; fields?: Record<string, string> }): Promise<string[]> {
+    const f = this.get(path);
+    if (!f) return [];
+    const empty = (k: string) => f.frontmatter[k] === undefined || f.frontmatter[k] === null || String(f.frontmatter[k]).trim() === "";
+    const wanted: Record<string, string | undefined> = { link: from.link, maker: from.maker, image: from.image, price: from.price, where: from.where, ...from.fields };
+    const set: Record<string, string> = {};
+    for (const [k, v] of Object.entries(wanted)) if (v?.trim() && empty(k)) set[k] = v.trim();
+    if (Object.keys(set).length) await this.updateFrontmatter(path, set);
+    const filled = Object.keys(set);
+    const hasAbout = new RegExp(`^#{1,6}\\s+${SELLER_HEADING}\\s*$`, "im").test(f.content);
+    if (from.about?.trim() && !hasAbout) {
+      await this.appendTo(path, SELLER_HEADING, from.about.trim());
+      filled.push("description");
+    }
+    return filled;
   }
 
   /** The Cellar entry with this barcode, if you've had it before. */

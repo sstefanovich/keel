@@ -1,5 +1,6 @@
 import { cellarCategory } from "../core/cellar";
 import { ParsedFile } from "../core/parse";
+import { PageProduct } from "../core/productPage";
 import { slugify } from "../core/templates";
 import { fetchImage, saveImage } from "../lib/platform";
 import type { Photo } from "./Camera";
@@ -23,7 +24,24 @@ export function cellarFacts(f: ParsedFile): string {
     .join(" · ");
 }
 
-const stem = (folder: string, title: string) => `attachments/${folder}/${slugify(title) || "item"}-${Date.now().toString(36)}`;
+/** A pasted shop link (and nothing else). */
+export function isLink(text: string): boolean {
+  return /^https?:\/\/\S+$/i.test(text.trim());
+}
+
+/** The page's fields that this kind of entry has (a coffee has no vintage). */
+export function pageFields(p: PageProduct, category: string): Record<string, string> {
+  const keys = new Set(cellarCategory(category).fields.map(([k]) => k));
+  return Object.fromEntries(Object.entries(p.fields).filter(([k]) => keys.has(k)));
+}
+
+/** The seller's description, with their tasting notes on top. */
+export function pageAbout(p: PageProduct): string | undefined {
+  const parts = [p.sellerNotes && `Tasting notes: ${p.sellerNotes}`, p.about].filter(Boolean);
+  return parts.length ? parts.join("\n\n") : undefined;
+}
+
+const stem =(folder: string, title: string) => `attachments/${folder}/${slugify(title) || "item"}-${Date.now().toString(36)}`;
 
 /** Keep a photo taken with the camera (or picked) in the hold; returns its hold path. */
 export async function keepPhoto(dir: string, folder: string, title: string, p: Photo): Promise<string> {
